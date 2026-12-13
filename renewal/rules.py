@@ -1,15 +1,11 @@
 """Pure functions from a View to each of the five result groups."""
-import re
 from fractions import Fraction
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
-from .load import Record, parse_time
+from .load import Record
+from .text import addresses, once, source_terms, yearly
 from .view import View, in_force, latest, seen
 
-LINE = re.compile(r'^\s*(.+?)\s*\|\s*INR\s*([\d,]+(?:\.\d+)?)\s*\|\s*(\w+)\s*$')
-LOT = re.compile(r'Schedule (\S+?)\.(?:\s|$)')
-DESK = re.compile(r'Write to (\S+) before (\S+) to keep')
-SENDER = re.compile(r'Only offers from (\S+) count\.')
 PAUSE = 'Pause supplier contact'
 REMIND_BEFORE = 15 * 60
 
@@ -22,21 +18,6 @@ def whole(value: Fraction) -> int:
     return quotient if value >= 0 else -quotient
 
 
-def charges(text: str) -> List[Tuple[str, Fraction, str]]:
-    """Priced lines as (lower-case label, INR amount, printed term)."""
-    found = (LINE.match(line) for line in text.split('\n'))
-    return [(m.group(1).lower(), Fraction(m.group(2).replace(',', '')), m.group(3).lower()) for m in found if m]
-
-
-def yearly(text: str, label: str) -> Fraction:
-    """Recurring charge for the label over 12 months: monthly lines times 12, yearly lines as printed."""
-    return sum((a * (12 if term == 'month' else 1) for name, a, term in charges(text) if name == label and term != 'once'), Fraction(0))
-
-
-def once(text: str, label: str) -> Fraction:
-    return sum((a for name, a, _ in charges(text) if name == label), Fraction(0))
-
-
 def documents(v: View) -> List[Record]:
     return [d for d in seen(v, 'documents') if in_force(v, d)]
 
@@ -47,37 +28,37 @@ def contract(v: View, task: Record) -> Optional[Terms]:
     source = next((d for d in docs if d['id'] == task['source']), None)
     if source is None:
         return None
-    lot, desk, sender = LOT.search(source['text']), DESK.search(source['text']), SENDER.search(source['text'])
-    if not (lot and desk and sender):
-        return None
+    found = source_terms(source['id'], source['text'], tuple(source.get(f) for f in ('lot', 'desk', 'cutoff', 'sender')))
     series: Dict[Any, List[Record]] = {}
     for d in docs:
         if d['kind'] == 'amendment' and d['parent'] == source['id'] and d['status'] == 'signed':
             series.setdefault(d.get('series'), []).append(d)
     riders = [latest(group) for group in series.values()]
-    original = yearly(source['text'], 'fleet')
-    current = original + sum((yearly(r['text'], 'standby vehicles') - yearly(r['text'], 'service credit') for r in riders), Fraction(0))
-    return {'source': source['id'], 'riders': sorted(r['id'] for r in riders), 'lot': lot.group(1), 'desk': desk.group(1),
-            'sender': sender.group(1), 'cutoff': parse_time(desk.group(2)), 'original': whole(original), 'current': whole(current)}
+    original = yearly(source['text'], 'fleet', source['id'])
+    current = original + sum((yearly(r['text'], 'standby', r['id']) - yearly(r['text'], 'credit', r['id']) for r in riders), Fraction(0))
+    return {'source': source['id'], 'riders': sorted(r['id'] for r in riders), 'lot': found.lot, 'desk': found.desk,
+            'sender': found.sender, 'cutoff': found.cutoff, 'original': whole(original), 'current': whole(current)}
 
 
 def quote(v: View, terms: Terms) -> Optional[Terms]:
     """The highest eligible revision, with the latest qualifying supplier email carrying it."""
+    if terms['lot'] is None or terms['sender'] is None:
+        return None
     eligible = {d['id']: d for d in documents(v)
                 if d['kind'] == 'quotation' and d['status'] == 'issued' and d['parent'] == terms['source']
                 and d.get('lot') == terms['lot'] and (d.get('ends_s') is None or v.t < d['ends_s'])}
     pairs = [(eligible[f], m) for m in seen(v, 'mail')
-             if m['delivery'] == 'received' and m['sender'].lower() == terms['sender'].lower()
+             if m['delivery'] == 'received' and terms['sender'] in addresses(m['sender'])
              for f in m['files'] if f in eligible]
     best = max(pairs, key=lambda p: (p[0]['revision'], p[1]['at_s'], p[1]['_n']), default=None)
     if best is None:
         return None
     doc, letter = best
-    annual = whole(yearly(doc['text'], 'fleet') + yearly(doc['text'], 'dispatch'))
+    annual = whole(yearly(doc['text'], 'fleet', doc['id']) + yearly(doc['text'], 'dispatch', doc['id']))
     increase = annual - terms['current']
     bps = whole(Fraction(10000 * increase, terms['current'])) if terms['current'] else None
     return {'quote': doc['id'], 'letter': letter['id'], 'annual': annual, 'increase': increase, 'bps': bps,
-            'year_one': annual + whole(once(doc['text'], 'mobilisation'))}
+            'year_one': annual + whole(once(doc['text'], 'mobilisation', doc['id']))}
 
 
 def approval(v: View, task: Record, terms: Terms, price: Optional[Terms]) -> Terms:
@@ -114,22 +95,24 @@ def owner_at(v: View, task: Record, moment: int) -> str:
 def receipt(v: View, task: Record, terms: Terms) -> Optional[Record]:
     """The first delivered HOLD from the owner then, or the lead, to the desk inside the window."""
     prefix = 'HOLD %s / ' % terms['lot']
-    emails: Dict[str, Optional[str]] = {}
+    emails: Dict[str, List[str]] = {}
 
-    def email(who: str) -> Optional[str]:
+    def email(who: str) -> List[str]:
         if who not in emails:
             person = v.store.staff(v.org, who)
-            emails[who] = person['email'].lower() if person else None
+            emails[who] = addresses(person['email']) if person else []
         return emails[who]
 
     hits = [m for m in seen(v, 'mail')
-            if m['delivery'] == 'delivered' and m['to'].lower() == terms['desk'].lower()
+            if m['delivery'] == 'delivered' and terms['desk'] in addresses(m['to'])
             and task['at_s'] <= m['at_s'] < terms['cutoff'] and m['body'].startswith(prefix)
-            and m['sender'].lower() in (email(owner_at(v, task, m['at_s'])), email(v.viewer))]
+            and set(addresses(m['sender'])) & set(email(owner_at(v, task, m['at_s'])) + email(v.viewer))]
     return min(hits, key=lambda m: (m['at_s'], m['_n']), default=None)
 
 
-def followup(v: View, task: Record, terms: Terms) -> Terms:
+def followup(v: View, task: Record, terms: Terms) -> Optional[Terms]:
+    if terms['lot'] is None or terms['desk'] is None or terms['cutoff'] is None:
+        return None
     accepted = [h for h in seen(v, 'handoffs') if h['task'] == task['id'] and h['status'] == 'accepted']
     handoff = latest(accepted)
     hit = receipt(v, task, terms)

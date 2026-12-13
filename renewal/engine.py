@@ -37,15 +37,15 @@ def answer(store: Store, question: Record) -> Answer:
     price = quote(v, terms)
     approved = approval(v, task, terms, price)
     follow = followup(v, task, terms)
-    action = next_action(v, task, follow, approved)
+    action = next_action(v, task, follow, approved) if follow else None
     return {
         'q': question['id'],
         'agreement': {'source': terms['source'], 'riders': terms['riders'], 'lot': terms['lot'], 'desk': terms['desk'],
                       'cutoff': format_time(terms['cutoff']), 'original': terms['original'], 'current': terms['current']},
         'price': price,
         'approval': approved,
-        'followup': dict(follow, due=format_time(follow['due'])),
-        'next': dict(action, ring=format_time(action['ring'])),
+        'followup': follow and dict(follow, due=format_time(follow['due'])),
+        'next': action and dict(action, ring=format_time(action['ring'])),
     }
 
 
