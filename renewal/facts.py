@@ -57,6 +57,9 @@ def claim_facts(claims: List[Dict[str, Any]]) -> List[Fact]:
     for (pct, supplier), rows in grouped.items():
         relation = {'same': 'matches', 'lower': 'is lower than', 'higher': 'is higher than'}.get(rows[0].get('relation') or '')
         tail = '; it %s the real rise' % relation if relation else ''
+        reason, real = rows[0].get('reason'), rows[0].get('computed_percent')
+        if reason and real is not None:
+            tail = '; it %s; the real rise is %s' % (reason, percent(real))
         found = [r['id'] for r in rows if r.get('id')]
         ids = ids_text('mail', found) if found else ''
         who = "Supplier's claimed rise" if supplier else 'Claimed rise from another sender'

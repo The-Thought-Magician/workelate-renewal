@@ -6,7 +6,7 @@ import re
 from .engine import GROUPS, answer
 from .load import format_time
 from .rules import approval, contract, followup, owner_at, quote
-from .text import addresses
+from .text import addresses, yearly
 from .view import View, has_access, in_force, seen
 
 TYPE_CHECKING = False
@@ -178,6 +178,16 @@ def next_rejects(v: View, task: Record, action: Dict[str, Any]) -> List[Dict[str
             for r in seen(v, 'reminders') if r['task'] == task['id'] and r['id'] != action['ledger']]
 
 
+def reason_for(v: View, terms: Dict[str, Any], price: Dict[str, Any], claimed: int) -> Optional[str]:
+    """Which known slip turns the real rate into the claimed one, within the same-rate tolerance."""
+    doc = next(d for d in seen(v, 'documents') if d['id'] == price['quote'])
+    fleet = yearly(doc['text'], 'fleet', doc['id'])
+    options = [(fleet - terms['current'], terms['current'], 'leaves out the mandatory Dispatch line'),
+               (price['annual'] - terms['original'], terms['original'], "ignores the signed riders already in today's charge"),
+               (price['year_one'] - terms['current'], terms['current'], 'includes the one-time mobilisation')]
+    return next((text for top, base, text in options if base and abs(round(10000 * top / base) - claimed) <= SAME_WITHIN_BPS), None)
+
+
 def claims_of(v: View, terms: Dict[str, Any], price: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Every percentage written in a visible mail or chat, set against the computed rate."""
     rows = [(m, 'mail', m['body'], m['sender']) for m in seen(v, 'mail')] + [(c, 'chat', c['text'], c['writer']) for c in seen(v, 'chat')]
@@ -189,8 +199,9 @@ def claims_of(v: View, terms: Dict[str, Any], price: Optional[Dict[str, Any]]) -
             gap = None if bps is None else claimed - bps
             relation = None if gap is None else 'same' if abs(gap) <= SAME_WITHIN_BPS else 'lower' if gap < 0 else 'higher'
             supplier = table == 'mail' and row['delivery'] == 'received' and terms['sender'] in addresses(by)
+            reason = reason_for(v, terms, price, claimed) if supplier and price and relation != 'same' else None
             found.append({'id': row['id'], 'table': table, 'by': by, 'from_supplier': supplier, 'percent': float(number), 'computed_percent': None if bps is None else bps / 100,
-                          'relation': relation})
+                          'relation': relation, 'reason': reason})
     return found
 
 

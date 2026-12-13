@@ -96,6 +96,14 @@ class PilotTests(unittest.TestCase):
                 if row['table'] != 'mail' or group != 'price':
                     self.assertNotIn(row['id'], settled)
 
+    def test_supplier_claim_carries_its_reason(self) -> None:
+        eight = [c for c in self.out['claims'] if c['from_supplier'] and c['percent'] == 8.0]
+        self.assertTrue(eight)
+        for claim in eight:
+            self.assertEqual(claim['reason'], 'leaves out the mandatory Dispatch line')
+        for claim in self.out['claims']:
+            self.assertIn('reason', claim)
+
     def test_claims_carry_from_supplier(self) -> None:
         sender = json.loads(next(line for line in (PILOT / 'documents.jsonl').read_text().splitlines()
                                  if self.answer['agreement']['source'] in line))['text']
