@@ -124,7 +124,7 @@ r2 = ROW2 + BOX_H // 2
 yb = ROW1 + BOX_H
 yb2 = ROW2 + BOX_H
 
-# ---------------------------------------------------------------- architecture: graded path and explanation path
+# architecture: graded path and explanation path
 nodes = [
     ("live", 40, ROW1, BOX_W, "input", "LIVE", "Live overlay", "events go to an overlay folder", "input never modified · dedupe"),
     ("index", 310, ROW1, BOX_W, "backend", "CODE", "Byte-offset index", "one partition at a time", "reads the folder, no model"),
@@ -170,7 +170,7 @@ page(
     body,
 )
 
-# ---------------------------------------------------------------- hosting: two Vercel projects, public and keyed routes
+# hosting: two Vercel projects, public and keyed routes
 H = 560
 ROW2 = 340
 r2 = ROW2 + BOX_H // 2
