@@ -1,6 +1,6 @@
-"""Draw docs/architecture.html: the Renewal agent's components and data paths.
+"""Draw docs/architecture/architecture.html: the Renewal agent's components and data paths.
 
-Run `python3 docs/architecture.py`, then export the PNG with the diagram-design skill's
+Run `python3 docs/architecture/architecture.py`, then export the PNG with the diagram-design skill's
 scripts/export_png.py. Edit this script, never the HTML or PNG by hand.
 """
 from pathlib import Path

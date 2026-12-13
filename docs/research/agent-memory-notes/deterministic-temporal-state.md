@@ -8,11 +8,11 @@ Scope note: sources fetched were primary docs (XTDB, Datomic, Salsa, Fowler, Pyt
 Keep the JSONL as the append-only source of truth and derive every read model (ledger, per-key version lists, grants) by a pure fold over events. Idempotency is your own job: key each event by a content hash and dedupe at apply time, because replay and at-least-once delivery will repeat events.
 
 ### Cited Findings
-- State can be discarded and rebuilt by re-running events; replay also gives temporal queries (state at a past time) — [Fowler, Event Sourcing](https://martinfowler.com/eaaDev/EventSourcing.html)
-- Replaying everything is slow, so a snapshot of derived state is cached and only later events are replayed — [Fowler](https://martinfowler.com/eaaDev/EventSourcing.html)
-- Wrong past events can be fixed by reversing them and later events and replaying the corrected one (retroactive events); Fowler treats this briefly — [Fowler](https://martinfowler.com/eaaDev/EventSourcing.html)
-- Replay re-triggers external side effects; Fowler advises wrapping external systems in a Gateway that is disabled during replay, and recording external query responses for replay — [Fowler](https://martinfowler.com/eaaDev/EventSourcing.html)
-- Fowler's article does not name idempotency; the Gateway is its nearest idea — [Fowler](https://martinfowler.com/eaaDev/EventSourcing.html)
+- State can be discarded and rebuilt by re-running events; replay also gives temporal queries (state at a past time). Source: [Fowler, Event Sourcing](https://martinfowler.com/eaaDev/EventSourcing.html)
+- Replaying everything is slow, so a snapshot of derived state is cached and only later events are replayed. Source: [Fowler](https://martinfowler.com/eaaDev/EventSourcing.html)
+- Wrong past events can be fixed by reversing them and later events and replaying the corrected one (retroactive events); Fowler treats this briefly. Source: [Fowler](https://martinfowler.com/eaaDev/EventSourcing.html)
+- Replay re-triggers external side effects; Fowler advises wrapping external systems in a Gateway that is disabled during replay, and recording external query responses for replay. Source: [Fowler](https://martinfowler.com/eaaDev/EventSourcing.html)
+- Fowler's article does not name idempotency; the Gateway is its nearest idea. Source: [Fowler](https://martinfowler.com/eaaDev/EventSourcing.html)
 - Vercel Queues docs (skill listing) describe at-least-once delivery with idempotency keys as the standard pairing; not independently fetched.
 
 ### Inferences
@@ -31,13 +31,13 @@ Keep the JSONL as the append-only source of truth and derive every read model (l
 Two time axes: recorded time (`at`, transaction/system time) and `effective` (valid time), plus `access_ends` as a visibility bound. "As of T, as known at T" = latest version with `at <= T` for each key, then filter by `effective <= T < access_ends` and grants. Sorted per-key lists with bisect give O(log n) lookup.
 
 ### Cited Findings
-- XTDB rows carry `_system_from/_system_to/_valid_from/_valid_to`, each a closed-open period (start included, end excluded) — [XTDB key concepts](https://docs.xtdb.com/concepts/key-concepts.html)
-- System time is automatic audit history; valid time is user-managed (backfill, out-of-order updates); updates are non-destructive — [XTDB](https://docs.xtdb.com/concepts/key-concepts.html)
-- XTDB follows Snodgrass and Jensen (1994), which informed SQL:2011, and enforces `WITHOUT OVERLAPS` so bitemporal rectangles do not overlap — [XTDB](https://docs.xtdb.com/concepts/key-concepts.html)
-- SQL:2011: periods use closed-open semantics; application-time periods via `PERIOD FOR`; system-versioned tables via `WITH SYSTEM VERSIONING`; `FOR SYSTEM_TIME AS OF` for time-slice; both can combine into bitemporal tables — [SQL:2011 (Wikipedia)](https://en.wikipedia.org/wiki/SQL:2011) (secondary source)
-- Datomic `as-of` hides transactions after a point; `since` shows only later datoms; `history` includes retractions and cannot build entities; `d/filter` can hide sensitive datoms — [Datomic filters](https://docs.datomic.com/reference/filters.html)
-- `bisect_right(a, x)` returns the point after equal entries (so `a[ip-1]` is the last item `<= x`); `bisect_left` before. `key=` exists only from 3.10; the key is not applied to `x`. `insort` is O(n) due to list insert — [Python bisect](https://docs.python.org/3/library/bisect.html)
-- Python 3.9's last release shown is 3.9.25 (Oct 2025) and 3.9 is not in the active table; latest stable listed is 3.15.3 — [python.org downloads](https://www.python.org/downloads/)
+- XTDB rows carry `_system_from/_system_to/_valid_from/_valid_to`, each a closed-open period (start included, end excluded). Source: [XTDB key concepts](https://docs.xtdb.com/concepts/key-concepts.html)
+- System time is automatic audit history; valid time is user-managed (backfill, out-of-order updates); updates are non-destructive. Source: [XTDB](https://docs.xtdb.com/concepts/key-concepts.html)
+- XTDB follows Snodgrass and Jensen (1994), which informed SQL:2011, and enforces `WITHOUT OVERLAPS` so bitemporal rectangles do not overlap. Source: [XTDB](https://docs.xtdb.com/concepts/key-concepts.html)
+- SQL:2011: periods use closed-open semantics; application-time periods via `PERIOD FOR`; system-versioned tables via `WITH SYSTEM VERSIONING`; `FOR SYSTEM_TIME AS OF` for time-slice; both can combine into bitemporal tables. Source: [SQL:2011 (Wikipedia)](https://en.wikipedia.org/wiki/SQL:2011) (secondary source)
+- Datomic `as-of` hides transactions after a point; `since` shows only later datoms; `history` includes retractions and cannot build entities; `d/filter` can hide sensitive datoms. Source: [Datomic filters](https://docs.datomic.com/reference/filters.html)
+- `bisect_right(a, x)` returns the point after equal entries (so `a[ip-1]` is the last item `<= x`); `bisect_left` before. `key=` exists only from 3.10; the key is not applied to `x`. `insort` is O(n) due to list insert. Source: [Python bisect](https://docs.python.org/3/library/bisect.html)
+- Python 3.9's last release shown is 3.9.25 (Oct 2025) and 3.9 is not in the active table; latest stable listed is 3.15.3. Source: [python.org downloads](https://www.python.org/downloads/)
 
 ### Inferences
 - The task's "start inclusive, end exclusive" matches closed-open. Visible iff `start <= T < end`. `bisect_right(times, T) - 1` gives the last start `<= T`; use `bisect_left`-style logic for exclusive end checks.
@@ -56,9 +56,9 @@ Two time axes: recorded time (`at`, transaction/system time) and `effective` (va
 Do not run a dataflow engine. Copy the principle: memoize each answer with the set of record keys it read, keep a reverse index record -> questions, and on one changed record invalidate and recompute only those questions (with early cutoff if the new answer hashes the same).
 
 ### Cited Findings
-- Differential Dataflow: you add or remove records; it reports only resulting output changes. Updates are `(data, time, diff)` with diff +1/-1, so a change is a removal plus an addition; batching lowers per-update cost — [Differential Dataflow](https://github.com/TimelyDataflow/differential-dataflow)
-- DBSP (Budiu, McSherry, Ryzhyk, Tannen): a language and general algorithm for incremental view maintenance of arbitrary programs, covering relational queries, aggregation, recursion and streaming — [arXiv 2203.16684](https://arxiv.org/abs/2203.16684)
-- Salsa caches tracked function results; while a function runs it records which inputs it reads; on rerun it checks whether those inputs changed ("red-green"); functions must be deterministic functions of inputs; inputs change only outside computations; a tracked field whose value did not change does not trigger re-execution of functions that read only that field — [Salsa overview](https://salsa-rs.github.io/salsa/overview.html)
+- Differential Dataflow: you add or remove records; it reports only resulting output changes. Updates are `(data, time, diff)` with diff +1/-1, so a change is a removal plus an addition; batching lowers per-update cost. Source: [Differential Dataflow](https://github.com/TimelyDataflow/differential-dataflow)
+- DBSP (Budiu, McSherry, Ryzhyk, Tannen): a language and general algorithm for incremental view maintenance of arbitrary programs, covering relational queries, aggregation, recursion and streaming. Source: [arXiv 2203.16684](https://arxiv.org/abs/2203.16684)
+- Salsa caches tracked function results; while a function runs it records which inputs it reads; on rerun it checks whether those inputs changed ("red-green"); functions must be deterministic functions of inputs; inputs change only outside computations; a tracked field whose value did not change does not trigger re-execution of functions that read only that field. Source: [Salsa overview](https://salsa-rs.github.io/salsa/overview.html)
 - The fetched Salsa page did not describe revisions, early cutoff or backdating in detail (see Gaps).
 
 ### Inferences
@@ -77,8 +77,8 @@ Do not run a dataflow engine. Copy the principle: memoize each answer with the s
 The model should never see anything the viewer cannot see at T. Compute visibility in code, hand the model only filtered facts with record IDs, and have it write prose; verify cited IDs against the returned set.
 
 ### Cited Findings
-- Anthropic frames tools as a contract between deterministic software and non-deterministic agents; return high-signal, context-relevant results, use pagination/truncation, give actionable errors; evaluate across many tasks — [Anthropic, Writing tools for agents](https://www.anthropic.com/engineering/writing-tools-for-agents)
-- Datomic `d/filter` hides sensitive datoms behind a filtered database value so query logic is reusable — [Datomic filters](https://docs.datomic.com/reference/filters.html)
+- Anthropic frames tools as a contract between deterministic software and non-deterministic agents; return high-signal, context-relevant results, use pagination/truncation, give actionable errors; evaluate across many tasks. Source: [Anthropic, Writing tools for agents](https://www.anthropic.com/engineering/writing-tools-for-agents)
+- Datomic `d/filter` hides sensitive datoms behind a filtered database value so query logic is reusable. Source: [Datomic filters](https://docs.datomic.com/reference/filters.html)
 
 ### Inferences
 - Pattern: one `as_of_view(org, viewer, T)` object that every tool call goes through (like a filtered DB value). No tool can reach the raw store. Facts returned carry `record_id`, `at`, source. The final answer's citations are checked as subset of the returned IDs.
@@ -94,8 +94,8 @@ The model should never see anything the viewer cannot see at T. Compute visibili
 Filter at the read path keyed on (org, viewer, T); never cache anything un-keyed by those or by T. Keep revoked data in the store (you need it for earlier-T questions) but never let it enter a cache keyed too coarsely, a prompt or a trace.
 
 ### Cited Findings
-- Datomic `history`/`since` caveats and `filter` show filtering is a view over an immutable log, not deletion — [Datomic filters](https://docs.datomic.com/reference/filters.html)
-- XTDB updates are non-destructive; old versions stay in system time — [XTDB](https://docs.xtdb.com/concepts/key-concepts.html)
+- Datomic `history`/`since` caveats and `filter` show filtering is a view over an immutable log, not deletion. Source: [Datomic filters](https://docs.datomic.com/reference/filters.html)
+- XTDB updates are non-destructive; old versions stay in system time. Source: [XTDB](https://docs.xtdb.com/concepts/key-concepts.html)
 
 ### Inferences
 - Write-path filtering (dropping revoked data on ingest) would break as-of questions at times before the revocation, so it is wrong here. Use read-path filtering plus tombstone-like events (revocation = event with an `at`; exclusive end).
@@ -112,8 +112,8 @@ Filter at the read path keyed on (org, viewer, T); never cache anything un-keyed
 Use `resource.getrusage(RUSAGE_SELF).ru_maxrss` (KB on Linux) or `/usr/bin/time -v` for the process peak the judges likely see; use tracemalloc only to attribute Python allocations, and not during timed runs.
 
 ### Cited Findings
-- `ru_maxrss` is the maximum resident set size; the Python page gives no unit, the Linux `getrusage(2)` man page (cited by that page) gives kilobytes; macOS reports bytes — [Python resource](https://docs.python.org/3/library/resource.html)
-- tracemalloc traces only Python-allocated blocks after `start()`; `get_traced_memory()` returns (current, peak) in bytes; `reset_peak()` exists since 3.9; `get_tracemalloc_memory()` reports the tracer's own footprint; more frames raise overhead — [Python tracemalloc](https://docs.python.org/3/library/tracemalloc.html)
+- `ru_maxrss` is the maximum resident set size; the Python page gives no unit, the Linux `getrusage(2)` man page (cited by that page) gives kilobytes; macOS reports bytes. Source: [Python resource](https://docs.python.org/3/library/resource.html)
+- tracemalloc traces only Python-allocated blocks after `start()`; `get_traced_memory()` returns (current, peak) in bytes; `reset_peak()` exists since 3.9; `get_tracemalloc_memory()` reports the tracer's own footprint; more frames raise overhead. Source: [Python tracemalloc](https://docs.python.org/3/library/tracemalloc.html)
 
 ### Inferences
 - ru_maxrss is a high-water mark for the whole process including interpreter, imports and freed-but-retained arena memory; it never decreases, so measure each variant in a fresh process. tracemalloc misses non-Python allocations and slows runs, so do not time with it on.
