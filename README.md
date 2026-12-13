@@ -2,6 +2,9 @@
 
 My design page is here: https://claude.ai/artifact/22njiesBwqunxx7byJLxve
 
+The live view is at https://workelate-view-2a12b2.vercel.app and the password is `6jmJ3wM6jQCcQUp3vt6Aph73`.
+The public API is at https://workelate-renewal-api.vercel.app (try `/health`).
+
 I built this for the WorkElate challenge "Are the 12 buses booked?".
 It answers time-stamped procurement questions from JSONL event logs and explains each answer with record IDs.
 
