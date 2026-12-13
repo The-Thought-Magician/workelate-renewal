@@ -1,6 +1,6 @@
 """Minimal JSON HTTP server over the engine: python3 server.py [--port 8080] [--host 127.0.0.1].
 
-Routes: GET /health, GET /questions?size=1000|10000; POST /answer, /chat, /event. Only the two bundled data folders are reachable.
+Routes: GET /health, GET /questions?size=1000|10000, GET /tasks?size=1000|10000; POST /answer, /chat, /record, /event. Only the two bundled data folders are reachable.
 """
 from __future__ import annotations
 
@@ -98,6 +98,7 @@ class App:
         self.states: Dict[str, State] = {}
         self.questions: Dict[str, Dict[str, Any]] = {}
         self.listed: Dict[str, List[Dict[str, Any]]] = {}
+        self.summaries: Dict[str, List[Dict[str, Any]]] = {}
         self.staff: 'OrderedDict[Tuple[str, str], List[str]]' = OrderedDict()
         self.limiter = Limiter(limit=int(os.environ.get('RENEWAL_RATE_LIMIT', RATE_LIMIT)))
         self.daily_usd = float(os.environ.get('RENEWAL_DAILY_USD', '1.0')) if daily_usd is None else daily_usd
@@ -127,16 +128,38 @@ class App:
             raise BadRequest('unknown question')
         return next(r for r in state.index.rows('questions', key) if r['id'] == question_id)
 
+    def folder_rows(self, size: str, name: str) -> List[Dict[str, Any]]:
+        path = os.path.join(ROOT, 'challenge', 'data', size, 'renewal', name + '.jsonl')
+        with open(path, encoding='utf-8') as lines:
+            return [json.loads(line) for line in lines if line.strip()]
+
     def question_list(self, size: Any) -> List[Dict[str, Any]]:
         """Every question of the bundled data folder in file order, read once per process."""
         if size not in SIZES:
             raise BadRequest('size must be "1000" or "10000"')
         if size not in self.listed:
-            path = os.path.join(ROOT, 'challenge', 'data', size, 'renewal', 'questions.jsonl')
-            with open(path, encoding='utf-8') as lines:
-                rows = (json.loads(line) for line in lines if line.strip())
-                self.listed[size] = [{k: row[k] for k in ('id', 'org', 'viewer', 'task', 'at', 'text')} for row in rows]
+            names = {(r['org'], r['id']): r['name'] for r in self.folder_rows(size, 'staff')}
+            titles = {(r['org'], r['id']): r['title'] for r in self.folder_rows(size, 'tasks')}
+            self.listed[size] = [dict({k: row[k] for k in ('id', 'org', 'viewer', 'task', 'at', 'text')},
+                                      task_title=titles.get((row['org'], row['task'])), asker_name=names.get((row['org'], row['viewer'])))
+                                 for row in self.folder_rows(size, 'questions')]
         return self.listed[size]
+
+    def task_list(self, size: Any) -> List[Dict[str, Any]]:
+        """One summary per task that has questions: id, org, title, owner name, due time and question count."""
+        questions = self.question_list(size)
+        if size not in self.summaries:
+            names = {(r['org'], r['id']): r['name'] for r in self.folder_rows(size, 'staff')}
+            tasks = {(r['org'], r['id']): r for r in self.folder_rows(size, 'tasks')}
+            counts: Dict[Tuple[str, str], int] = {}
+            for q in questions:
+                counts[(q['org'], q['task'])] = counts.get((q['org'], q['task']), 0) + 1
+            self.summaries[size] = [
+                {'id': task, 'org': org, 'title': (tasks.get((org, task)) or {}).get('title'),
+                 'owner_name': names.get((org, (tasks.get((org, task)) or {}).get('owner'))),
+                 'due': (tasks.get((org, task)) or {}).get('due'), 'questions': n}
+                for (org, task), n in counts.items()]
+        return self.summaries[size]
 
     def staff_of(self, size: str, ctx: tools.Ctx) -> List[str]:
         """The org's staff names for the guard, kept for the last STAFF_ORGS orgs."""
@@ -162,8 +185,9 @@ class App:
         else:
             ctx = ctx_of(state, body)
         if not ctx.allowed:
-            return dict({g: None for g in GROUPS}, q=qid, drafts=None, evidence=None)
-        return dict(ctx.groups(), q=qid, drafts=ctx.drafts(), evidence=ctx.evidence())
+            return dict({g: None for g in GROUPS}, q=qid, drafts=None, evidence=None, people={}, approval_detail=None)
+        return dict(ctx.groups(), q=qid, drafts=ctx.drafts(), evidence=with_summaries(ctx, ctx.evidence()), people=people_of(ctx),
+                                         approval_detail=approval_detail(ctx))
 
     def chat(self, body: Body) -> Body:
         state = self.state(body.get('size'))
@@ -197,6 +221,20 @@ class App:
         return {'text': text, 'evidence': cited, 'model_used': used_model, 'guard': reasons, 'blocked': blocked,
                 'session': next_session(session, ctx, message, cited)}
 
+    def record(self, body: Body) -> Body:
+        state = self.state(body.get('size'))
+        record_id = body.get('id')
+        if not isinstance(record_id, str) or not isinstance(body.get('question'), str):
+            raise BadRequest('question and id must be strings')
+        ctx = ctx_of(state, self.question(body['size'], body['question']))
+        result = tools.evidence(ctx, record_id)
+        if result.get('visible'):
+            return result
+        named = people_of(ctx) if ctx.allowed else {}
+        if record_id in named:
+            return {'ok': True, 'visible': True, 'table': 'staff', 'record': {'id': record_id, 'name': named[record_id]}}
+        return {'visible': False}
+
     def event(self, body: Body) -> Body:
         state = self.state(body.get('size'))
         table, record = body.get('table'), body.get('record')
@@ -207,6 +245,91 @@ class App:
         if table in ('questions', 'tasks'):
             self.questions.pop(body['size'], None)
         return {'answers': rows}
+
+
+def summary_of(ctx: tools.Ctx, table: str, row: Dict[str, Any]) -> str:
+    """One short line saying what a visible record is."""
+    from renewal.drafts import clock
+    from renewal.load import format_time
+
+    def name(who: Any) -> str:
+        found = ctx.live_view().store.staff(ctx.org, who) if isinstance(who, str) else None
+        return found['name'] if found else str(who)
+
+    when = clock(format_time(row['at_s']))
+    first = lambda text: ' '.join(str(text).split())[:70]
+    if table == 'mail':
+        kind = 'Sent' if row.get('delivery') == 'delivered' else 'Received' if row.get('delivery') == 'received' else str(row.get('delivery'))
+        return '%s mail from %s, "%s", %s' % (kind, row['sender'], first(row.get('subject', '')), when)
+    if table == 'documents':
+        parts = [str(row.get('kind')), 'revision %s' % row['revision'] if row.get('revision') else None,
+                 'lot %s' % row['lot'] if row.get('lot') else None, str(row.get('status')) if row.get('status') else None]
+        return '%s, %s' % (', '.join(p for p in parts if p), first(row.get('title', '')))
+    if table == 'signoffs':
+        return '%s said "%s", %s' % (name(row['by']), row['decision'], when)
+    if table == 'handoffs':
+        return 'Handoff to %s, %s, %s' % (name(row['to']), row['status'], when)
+    if table == 'chat':
+        return '%s: "%s", %s' % (name(row['writer']), first(row['text']), when)
+    if table == 'policy':
+        return 'Policy by VP %s and Finance %s, increase limit %g%%, %s' % (name(row['vp']), name(row['finance']), row['max_bps'] / 100, when)
+    if table == 'reminders':
+        return 'Reminder for %s, due %s, %s' % (name(row['owner']), clock(row['due']), row['status'])
+    return table
+
+
+def with_summaries(ctx: tools.Ctx, evidence: Dict[str, Any]) -> Dict[str, Any]:
+    """The evidence with a `summary` on every rejected record the viewer can see."""
+    from renewal.index import ROOM_TABLES
+    from renewal.view import seen
+    rows = {}
+    for table in ROOM_TABLES:
+        for row in seen(ctx.live_view(), table):
+            rows[(table, row['id'])] = row
+    rejected = {g: [dict(r, summary=summary_of(ctx, r['table'], rows[(r['table'], r['id'])]) if (r['table'], r['id']) in rows else None)
+                    for r in items] for g, items in evidence['rejected'].items()}
+    return dict(evidence, rejected=rejected)
+
+
+def approval_detail(ctx: tools.Ctx) -> Optional[Dict[str, Any]]:
+    """Policy limits, the quote revision and each sign-off's signer and decision, read through the View."""
+    from renewal.view import seen
+    out = ctx.explained()
+    approval, price = out['approval'], out['price']
+    if not approval:
+        return None
+    view = ctx.live_view()
+
+    def one(table: str, record_id: Any) -> Optional[Dict[str, Any]]:
+        return next((r for r in seen(view, table) if r['id'] == record_id), None) if record_id else None
+
+    policy = one('policy', approval.get('policy'))
+    quote = one('documents', price['quote']) if price else None
+    signed = {}
+    for key in ('vp', 'finance'):
+        vote = one('signoffs', approval.get(key))
+        who = view.store.staff(ctx.org, vote['by']) if vote else None
+        signed[key] = {'by': vote['by'], 'name': who['name'] if who else None, 'decision': vote['decision']} if vote else None
+    return {'max_bps': policy['max_bps'] if policy else None, 'year_one_limit': policy['year_one_limit'] if policy else None,
+            'quote_revision': quote.get('revision') if quote else None, 'vp': signed['vp'], 'finance': signed['finance']}
+
+
+def people_of(ctx: tools.Ctx) -> Dict[str, str]:
+    """Names of the staff the answer names: viewer, owner, sign-off authors, handoff target and chat claim authors."""
+    from renewal.view import seen
+    out = ctx.explained()
+    wanted = [ctx.viewer, (out['followup'] or {}).get('owner')]
+    approval = out['approval'] or {}
+    signed = {a for a in (approval.get('vp'), approval.get('finance')) if a}
+    wanted += [r['by'] for r in seen(ctx.live_view(), 'signoffs') if r['id'] in signed]
+    wanted += [r['to'] for r in seen(ctx.live_view(), 'handoffs') if r['id'] == (out['followup'] or {}).get('handoff')]
+    wanted += [c['by'] for c in out['claims'] if c['table'] == 'chat']
+    people = {}
+    for who in wanted:
+        row = ctx.live_view().store.staff(ctx.org, who) if isinstance(who, str) else None
+        if row:
+            people[who] = row['name']
+    return people
 
 
 def ctx_of(state: State, body: Body) -> tools.Ctx:
@@ -275,9 +398,11 @@ def dispatch(app: App, method: str, path: str, body_bytes: bytes, ip: str, now: 
     try:
         if method == 'GET' and path == '/health':
             return 200, {'ok': True}
+        if method == 'GET' and path == '/tasks':
+            return 200, app.task_list((parse_qs(query).get('size') or [None])[0])
         if method == 'GET' and path == '/questions':
             return 200, app.question_list((parse_qs(query).get('size') or [None])[0])
-        handler = {'/answer': app.answer, '/chat': app.chat, '/event': app.event}.get(path)
+        handler = {'/answer': app.answer, '/chat': app.chat, '/record': app.record, '/event': app.event}.get(path)
         if handler is None:
             return 404, {'error': 'not found'}
         if method != 'POST':
@@ -286,10 +411,10 @@ def dispatch(app: App, method: str, path: str, body_bytes: bytes, ip: str, now: 
             refused = 403 if app.hosted else authorized(auth)
             if refused:
                 return refused, {'error': 'events are disabled' if refused == 403 else 'unauthorized'}
-        if path == '/chat' and app.hosted:
+        if path in ('/chat', '/record') and app.hosted:
             refused = chat_authorized(chat_key)
             if refused:
-                return refused, {'error': 'chat is disabled' if refused == 403 else 'unauthorized'}
+                return refused, {'error': path[1:] + ' is disabled' if refused == 403 else 'unauthorized'}
         try:
             body = json.loads(body_bytes.decode('utf-8'))
         except ValueError:

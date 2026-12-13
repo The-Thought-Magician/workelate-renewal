@@ -1,115 +1,74 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GROUPS, type Answer, type ChatReply, type Claim, type Draft, type Group, type Question } from '@/lib/types';
-import { flatten, ID_LIKE, inr, ISO, istClock, istStamp, percent } from '@/lib/format';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ListTree, LogOut, MessageSquare, PanelsTopLeft } from 'lucide-react';
+import { AnswerView, NoAccess } from '@/components/answer-view';
+import { PeopleProvider, Person } from '@/components/people';
+import { ChatPane } from '@/components/chat-pane';
+import { RecordProvider } from '@/components/record';
+import { Rail } from '@/components/rail';
+import { ThemeToggle } from '@/components/theme-toggle';
+import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { diffRows, hasAccess, namesFrom, priorStop } from '@/lib/answer';
+import { getJson, postJson } from '@/lib/client';
+import { istStamp } from '@/lib/format';
+import type { Answer, Question, TaskSummary } from '@/lib/types';
 
 const DEFAULT_TASK = 'x79d7179279ab';
-const SIZE_LABEL: Record<string, string> = { '1000': 'Pilot, 1,000 people', '10000': 'Rollout, 10,000 people' };
-const GROUP_LABEL: Record<Group, string> = {
-  agreement: 'Agreement',
-  price: 'Price',
-  approval: 'Approval',
-  followup: 'Follow-up',
-  next: 'Next step',
-};
-const FIELD_LABEL: Record<string, string> = {
-  source: 'Signed contract', riders: 'Riders', lot: 'Lot', desk: 'Booking desk', cutoff: 'Cut-off',
-  original: 'Original annual charge', current: 'Current annual charge',
-  quote: 'Quote', letter: 'Supplier letter', annual: 'New annual charge', increase: 'Real increase',
-  bps: 'Increase rate', year_one: 'Year-one total',
-  instruction: 'Latest VP instruction', paused: 'Supplier contact paused', policy: 'Room policy',
-  vp: 'VP sign-off', finance: 'Finance sign-off', over_limit: 'Over a limit', cleared: 'Cleared',
-  owner: 'Owner', handoff: 'Accepted handoff', due: 'Promise due', state: 'State', receipt: 'HOLD receipt',
-  action: 'Action', reminder: 'Reminder', ring: 'Reminder rings', ledger: 'Reminder record',
-};
-const ACTION_LABEL: Record<string, string> = {
-  closed: 'Closed: the temporary reservation is complete',
-  escalate: 'Escalate: the cut-off passed without a valid request',
-  pause_contact: 'Pause contact: the VP paused supplier contact',
-  review_price: 'Review price: both approvals are in, reservation still open',
-  request_hold: 'Request hold: ask the booking desk for capacity only',
-};
-const AMOUNT = new Set(['original', 'current', 'annual', 'increase', 'year_one']);
-
-function show(key: string, value: unknown): string {
-  if (value === null || value === undefined) return 'none';
-  if (typeof value === 'boolean') return value ? 'yes' : 'no';
-  if (typeof value === 'number') {
-    if (AMOUNT.has(key)) return inr(value);
-    if (key === 'bps') return `${percent(value)} (${value} bps)`;
-    return String(value);
-  }
-  if (Array.isArray(value)) return value.length ? value.join(', ') : 'none';
-  if (typeof value === 'string') {
-    if (ISO.test(value)) return istStamp(value);
-    if (key === 'action') return ACTION_LABEL[value] ?? value;
-    return value;
-  }
-  return JSON.stringify(value);
-}
-
-async function post<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
-  if (res.status === 401) {
-    window.location.href = '/login';
-    throw new Error('signed out');
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data?.error ?? `request failed (${res.status})`);
-  return data as T;
-}
-
-/** The last stop strictly earlier in time than the chosen one. */
-function earlier(stops: Question[], id: string): Question | undefined {
-  const now = stops.find((s) => s.id === id);
-  if (!now) return undefined;
-  return stops.filter((s) => Date.parse(s.at) < Date.parse(now.at)).at(-1);
-}
+const PANE = 'min-h-0 flex-col data-[state=active]:flex data-[state=inactive]:hidden lg:data-[state=inactive]:flex!';
 
 export default function Dashboard() {
   const [size, setSize] = useState('1000');
   const [questions, setQuestions] = useState<Question[] | null>(null);
   const [listError, setListError] = useState('');
+  const [summaries, setSummaries] = useState<TaskSummary[] | null>(null);
   const [task, setTask] = useState('');
   const [qid, setQid] = useState('');
-  const [answer, setAnswer] = useState<Answer | null>(null);
-  const [previous, setPrevious] = useState<Answer | null>(null);
-  const [answerError, setAnswerError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const cache = useRef(new Map<string, Answer>());
+  const [answers, setAnswers] = useState<Map<string, Answer>>(new Map());
+  const [failures, setFailures] = useState<Map<string, string>>(new Map());
+  const [tab, setTab] = useState('rail');
+  const asked = useRef(new Set<string>());
 
   useEffect(() => {
-    let live = true;
+    const abort = new AbortController();
     setQuestions(null);
+    setSummaries(null);
     setListError('');
     setTask('');
     setQid('');
-    cache.current.clear();
-    fetch(`/api/questions?size=${size}`)
-      .then(async (res) => {
-        if (res.status === 401) window.location.href = '/login';
-        const data = await res.json().catch(() => null);
-        if (!res.ok || !Array.isArray(data)) throw new Error(data?.error ?? `request failed (${res.status})`);
-        return data as Question[];
-      })
+    setAnswers(new Map());
+    setFailures(new Map());
+    asked.current.clear();
+    getJson<TaskSummary[]>(`/api/tasks?size=${size}`, abort.signal)
+      .then((list) => setSummaries(Array.isArray(list) ? list : []))
+      .catch(() => !abort.signal.aborted && setSummaries([]));
+    getJson<Question[]>(`/api/questions?size=${size}`, abort.signal)
       .then((list) => {
-        if (!live) return;
+        if (!Array.isArray(list)) throw new Error('bad list');
         setQuestions(list);
-        const tasks = new Set(list.map((q) => q.task));
-        setTask(tasks.has(DEFAULT_TASK) ? DEFAULT_TASK : [...tasks][0] ?? '');
+        const ids = new Set(list.map((q) => q.task));
+        setTask(ids.has(DEFAULT_TASK) ? DEFAULT_TASK : [...ids][0] ?? '');
       })
-      .catch((e: Error) => live && setListError(e.message));
-    return () => {
-      live = false;
-    };
+      .catch((e: Error) => !abort.signal.aborted && setListError(e.message));
+    return () => abort.abort();
   }, [size]);
 
-  const tasks = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const q of questions ?? []) counts.set(q.task, (counts.get(q.task) ?? 0) + 1);
-    return [...counts].sort(([a], [b]) => a.localeCompare(b));
-  }, [questions]);
+  const tasks = useMemo<TaskSummary[] | null>(() => {
+    if (!questions || !summaries) return null;
+    let list = summaries;
+    if (!list.length) {
+      const byTask = new Map<string, TaskSummary>();
+      for (const q of questions) {
+        const hit = byTask.get(q.task);
+        if (hit) hit.questions += 1;
+        else byTask.set(q.task, { id: q.task, org: q.org, title: q.task_title ?? null, owner_name: null, due: null, questions: 1 });
+      }
+      list = [...byTask.values()];
+    }
+    return [...list].sort((a, b) => (a.title ?? '').localeCompare(b.title ?? '') || a.org.localeCompare(b.org) || a.id.localeCompare(b.id));
+  }, [questions, summaries]);
 
   const stops = useMemo(
     () => (questions ?? []).filter((q) => q.task === task).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
@@ -120,354 +79,133 @@ export default function Dashboard() {
     setQid(stops[0]?.id ?? '');
   }, [stops]);
 
-  const fetchAnswer = useCallback(
-    async (id: string): Promise<Answer> => {
-      const hit = cache.current.get(id);
-      if (hit) return hit;
-      const data = await post<Answer>('/api/answer', { size, question: id });
-      cache.current.set(id, data);
-      return data;
-    },
-    [size],
-  );
-
   useEffect(() => {
-    if (!qid) {
-      setAnswer(null);
-      setPrevious(null);
-      return;
+    for (const s of stops) {
+      if (asked.current.has(s.id)) continue;
+      asked.current.add(s.id);
+      postJson<Answer>('/api/answer', { size, question: s.id })
+        .then((a) => setAnswers((m) => new Map(m).set(s.id, a)))
+        .catch((e: Error) => setFailures((m) => new Map(m).set(s.id, e.message)));
     }
-    let live = true;
-    const prior = earlier(stops, qid);
-    setLoading(true);
-    setAnswerError('');
-    Promise.all([fetchAnswer(qid), prior ? fetchAnswer(prior.id) : Promise.resolve(null)])
-      .then(([now, before]) => {
-        if (!live) return;
-        setAnswer(now);
-        setPrevious(before);
-      })
-      .catch((e: Error) => live && setAnswerError(e.message))
-      .finally(() => live && setLoading(false));
-    return () => {
-      live = false;
-    };
-  }, [qid, stops, fetchAnswer]);
+  }, [stops, size]);
 
+  const names = useMemo(() => namesFrom(answers.values(), questions ?? []), [answers, questions]);
   const question = stops.find((s) => s.id === qid);
-  const before = earlier(stops, qid);
+  const answer = answers.get(qid) ?? null;
+  const prior = priorStop(stops, answers, qid);
+  const before = prior ? answers.get(prior.id) ?? null : null;
+
+  const { changed, denied } = useMemo(() => {
+    const changed = new Map<string, boolean>();
+    const denied = new Set<string>();
+    for (const s of stops) {
+      const now = answers.get(s.id);
+      if (!now) continue;
+      if (!hasAccess(now)) denied.add(s.id);
+      const was = priorStop(stops, answers, s.id);
+      const old = was ? answers.get(was.id) : undefined;
+      changed.set(s.id, !!old && hasAccess(old) && hasAccess(now) && diffRows(old, now, names).length > 0);
+    }
+    return { changed, denied };
+  }, [stops, answers, names]);
+
+  function pickStop(id: string) {
+    setQid(id);
+    setTab((t) => (t === 'rail' ? 'answer' : t));
+  }
+
+  const failure = failures.get(qid);
 
   return (
-    <main>
-      <header className="top">
-        <h1>Renewal view</h1>
-        <form method="post" action="/api/logout">
-          <button type="submit">Log out</button>
-        </form>
+    <div className="flex h-dvh min-w-0 flex-col">
+      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b bg-card px-4">
+        <h1 className="m-0 flex items-center gap-2 text-base font-semibold">
+          <PanelsTopLeft className="size-5 text-primary" aria-hidden="true" />
+          Renewal view
+        </h1>
+        <div className="flex items-center gap-1">
+          <ThemeToggle />
+          <form method="post" action="/api/logout">
+            <Button type="submit" variant="outline" size="sm">
+              <LogOut aria-hidden="true" />
+              Log out
+            </Button>
+          </form>
+        </div>
       </header>
 
-      <section aria-labelledby="pick">
-        <h2 id="pick">Company and task</h2>
-        <div className="row" role="group" aria-label="Company size">
-          {Object.entries(SIZE_LABEL).map(([value, label]) => (
-            <button key={value} type="button" aria-pressed={size === value} onClick={() => setSize(value)}>
-              {label}
-            </button>
-          ))}
-        </div>
-        <div className="stack" style={{ marginTop: '.75rem' }}>
-          <label htmlFor="task">Task</label>
-          <select id="task" value={task} onChange={(e) => setTask(e.target.value)} disabled={!tasks.length}>
-            {tasks.map(([id, count]) => (
-              <option key={id} value={id}>
-                {id} ({count} questions)
-              </option>
-            ))}
-          </select>
-          {listError ? <p role="alert" className="bad">Could not load questions: {listError}</p> : null}
-          {!questions && !listError ? <p className="muted">Loading questions.</p> : null}
-        </div>
-      </section>
+      <RecordProvider size={size} question={qid}>
+        <PeopleProvider names={names}>
+        <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <TabsList className="m-2 shrink-0 lg:hidden" aria-label="Panes">
+            <TabsTrigger value="rail"><ListTree aria-hidden="true" />Tasks</TabsTrigger>
+            <TabsTrigger value="answer"><PanelsTopLeft aria-hidden="true" />Answer</TabsTrigger>
+            <TabsTrigger value="chat"><MessageSquare aria-hidden="true" />Chat</TabsTrigger>
+          </TabsList>
+          <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] lg:grid-cols-[18rem_minmax(0,1fr)_24rem]">
+            <TabsContent value="rail" forceMount className={`${PANE} border-r bg-card/50`}>
+              <Rail
+                size={size}
+                onSize={setSize}
+                tasks={tasks}
+                task={task}
+                onTask={setTask}
+                stops={stops}
+                qid={qid}
+                onStop={pickStop}
+                changed={changed}
+                denied={denied}
+                names={names}
+                error={listError}
+              />
+            </TabsContent>
 
-      <section aria-labelledby="stops">
-        <h2 id="stops">Clock stops</h2>
-        <div className="row" role="group" aria-label="Questions of this task in time order">
-          {stops.map((s) => (
-            <button key={s.id} type="button" aria-pressed={qid === s.id} onClick={() => setQid(s.id)} title={s.text}>
-              {istClock(s.at)} IST, {s.viewer}
-            </button>
-          ))}
-        </div>
-        {question ? (
-          <p className="muted">
-            Asked {istStamp(question.at)} by <code>{question.viewer}</code>: {question.text}
-          </p>
-        ) : null}
-      </section>
+            <TabsContent value="answer" forceMount className={`${PANE} overflow-y-auto`} aria-busy={!answer && !failure}>
+              <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4">
+                {question ? (
+                  <div className="flex flex-col gap-1">
+                    <h2 className="m-0 text-lg font-semibold leading-snug">{question.text}</h2>
+                    <p className="m-0 text-sm text-muted-foreground">
+                      Asked by <span className="text-foreground"><Person id={question.viewer} /></span> at {istStamp(question.at)}
+                    </p>
+                  </div>
+                ) : (
+                  <Skeleton className="h-12 w-full" />
+                )}
+                {failure ? <p role="alert" className="m-0 text-sm text-bad">Could not load the answer: {failure}</p> : null}
+                {question && !answer && !failure ? <AnswerSkeleton /> : null}
+                {answer && question ? (
+                  hasAccess(answer) ? (
+                    <AnswerView answer={answer} names={names} before={before} beforeLabel={prior ? istStamp(prior.at) : ''} />
+                  ) : (
+                    <NoAccess />
+                  )
+                ) : null}
+                {!question && listError ? <NoAccess /> : null}
+              </div>
+            </TabsContent>
 
-      <section aria-labelledby="answer" aria-live="polite" aria-busy={loading}>
-        <h2 id="answer">Answer</h2>
-        {answerError ? <p role="alert" className="bad">Could not load the answer: {answerError}</p> : null}
-        {loading && !answer ? <p className="muted">Loading.</p> : null}
-        {answer ? <AnswerView answer={answer} /> : null}
-      </section>
-
-      {answer && answer.agreement ? (
-        <section aria-labelledby="changed">
-          <h2 id="changed">What changed</h2>
-          <Changes now={answer} before={previous} beforeAt={before?.at} />
-        </section>
-      ) : null}
-
-      {question ? (
-        <section aria-labelledby="chat">
-          <h2 id="chat">Chat</h2>
-          <Chat key={`${size}:${task}`} size={size} question={question} />
-        </section>
-      ) : null}
-    </main>
-  );
-}
-
-function Ids({ ids }: { ids: string[] | undefined }) {
-  if (!ids?.length) return <p className="ids">No supporting records.</p>;
-  return (
-    <p className="ids">
-      Records: {ids.map((id, i) => (
-        <span key={id}>
-          {i ? ', ' : ''}
-          <code>{id}</code>
-        </span>
-      ))}
-    </p>
-  );
-}
-
-function Fields({ group, data }: { group: Group; data: Record<string, unknown> }) {
-  return (
-    <dl>
-      {Object.entries(data).map(([key, value]) => {
-        if (group === 'next' && key === 'ledger') return null;
-        return (
-          <FieldRow key={key} k={key} value={value} />
-        );
-      })}
-    </dl>
-  );
-}
-
-function FieldRow({ k, value }: { k: string; value: unknown }) {
-  const text = show(k, value);
-  const tone = k === 'paused' || k === 'over_limit' ? (value ? 'warn' : '') : k === 'cleared' ? (value ? 'good' : 'warn') : '';
-  return (
-    <>
-      <dt>{FIELD_LABEL[k] ?? k}</dt>
-      <dd className={tone}>{ID_LIKE.test(text) ? <code>{text}</code> : text}</dd>
-    </>
-  );
-}
-
-function AnswerView({ answer }: { answer: Answer }) {
-  if (!answer.agreement && !answer.price && !answer.approval && !answer.followup && !answer.next) {
-    return <p className="panel">No access: nothing is shown.</p>;
-  }
-  const support = answer.evidence?.support ?? {};
-  const rejected = answer.evidence?.rejected ?? {};
-  return (
-    <>
-      <div className="cards">
-        {GROUPS.map((g) => {
-          const data = answer[g];
-          return (
-            <article className="card" key={g}>
-              <h3>{GROUP_LABEL[g]}</h3>
-              {data ? (
-                <Fields group={g} data={data} />
+            <TabsContent value="chat" forceMount className={`${PANE} border-l bg-card/50`}>
+              {question ? (
+                <ChatPane key={`${size}:${task}`} size={size} question={question} names={names} />
               ) : (
-                <p className="muted">
-                  {g === 'price' ? 'No eligible quote.' : g === 'followup' ? 'Cannot say: the agreement gives no desk or cut-off.' : 'Nothing on record.'}
-                </p>
+                <div className="p-4"><Skeleton className="h-24 w-full" /></div>
               )}
-              <Ids ids={support[g]} />
-            </article>
-          );
-        })}
-      </div>
-
-      <h3 style={{ marginTop: '1rem' }}>Rejected records</h3>
-      {GROUPS.map((g) => {
-        const rows = rejected[g] ?? [];
-        return (
-          <details key={g}>
-            <summary>
-              {GROUP_LABEL[g]} ({rows.length})
-            </summary>
-            {rows.length ? (
-              <ul className="plain">
-                {rows.map((r) => (
-                  <li key={r.id}>
-                    <code>{r.id}</code> <span className="muted">({r.table})</span>: {r.reason}
-                  </li>
-                ))}
-              </ul>
-            ) : (
-              <p className="muted">None.</p>
-            )}
-          </details>
-        );
-      })}
-
-      <h3 style={{ marginTop: '1rem' }}>Price claims against the real rate</h3>
-      <Claims claims={answer.evidence?.claims ?? []} price={answer.price} />
-
-      <h3 style={{ marginTop: '1rem' }}>Drafts</h3>
-      <p>
-        <span className="badge">Simulation, never sent</span>
-      </p>
-      <div className="cards">
-        <DraftView title="Internal reminder" draft={answer.drafts?.reminder ?? null} />
-        <DraftView title="Supplier HOLD request" draft={answer.drafts?.supplier_hold ?? null} />
-      </div>
-      {answer.drafts?.note ? <p className="muted">{answer.drafts.note}</p> : null}
-    </>
-  );
-}
-
-function DraftView({ title, draft }: { title: string; draft: Draft | null }) {
-  return (
-    <article className="card">
-      <h3>{title}</h3>
-      {draft ? (
-        <>
-          <p className="muted">
-            To {draft.to}. Subject: {draft.subject}
-            {draft.leak_check ? (draft.leak_check.clean ? '. Leak check: clean.' : `. Leak check found: ${draft.leak_check.found.join(', ')}.`) : ''}
-          </p>
-          <pre>{draft.text}</pre>
-        </>
-      ) : (
-        <p className="muted">No draft for this stop.</p>
-      )}
-    </article>
-  );
-}
-
-function Claims({ claims, price }: { claims: Claim[]; price: Record<string, unknown> | null }) {
-  if (!claims.length) return <p className="muted">No claimed percentages.</p>;
-  const real = typeof price?.bps === 'number' ? percent(price.bps) : 'n/a';
-  return (
-    <>
-      <p className="muted">Real rate from the chosen quote: {real}.</p>
-      <ul className="plain">
-        {claims.map((c) => (
-          <li key={c.id}>
-            <strong>{c.percent}%</strong> in {c.table} <code>{c.id}</code> from {c.by}
-            {c.from_supplier ? ' (the supplier in the agreement)' : ' (not the supplier in the agreement)'}:{' '}
-            <span className={c.relation === 'same' ? 'good' : 'bad'}>
-              {c.relation === 'same'
-                ? 'matches'
-                : `${Math.abs(c.percent - c.computed_percent).toFixed(1)} points ${c.relation} than`}{' '}
-              the real {c.computed_percent}%
-            </span>
-          </li>
-        ))}
-      </ul>
-    </>
-  );
-}
-
-function Changes({ now, before, beforeAt }: { now: Answer; before: Answer | null; beforeAt?: string }) {
-  if (!before || !beforeAt) return <p className="muted">This is the first clock stop of the task, so there is nothing to compare.</p>;
-  const rows: { label: string; from: string; to: string }[] = [];
-  for (const g of GROUPS) {
-    const a = flatten(before[g] ?? null);
-    const b = flatten(now[g] ?? null);
-    for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
-      if (JSON.stringify(a[key]) === JSON.stringify(b[key])) continue;
-      const leaf = key.split('.').pop() ?? key;
-      rows.push({ label: `${GROUP_LABEL[g]}: ${FIELD_LABEL[leaf] ?? (key || 'all')}`, from: show(leaf, a[key]), to: show(leaf, b[key]) });
-    }
-  }
-  return (
-    <>
-      <p className="muted">Compared with the stop at {istStamp(beforeAt)}.</p>
-      {rows.length ? (
-        <ul className="plain">
-          {rows.map((r) => (
-            <li key={r.label}>
-              <strong>{r.label}</strong>: {r.from} to {r.to}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p>Nothing changed.</p>
-      )}
-    </>
-  );
-}
-
-type Turn = { who: 'me' | 'reply'; text: string; reply?: ChatReply };
-
-function Chat({ size, question }: { size: string; question: Question }) {
-  const [turns, setTurns] = useState<Turn[]>([]);
-  const [session, setSession] = useState<Record<string, unknown>>({});
-  const [message, setMessage] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-
-  async function send(e: React.FormEvent) {
-    e.preventDefault();
-    const text = message.trim();
-    if (!text || busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      const reply = await post<ChatReply>('/api/chat', { size, question: question.id, message: text, session });
-      setSession(reply.session ?? {});
-      setTurns((t) => [...t, { who: 'me', text }, { who: 'reply', text: reply.text, reply }]);
-      setMessage('');
-    } catch (err) {
-      setError((err as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <>
-      <p className="muted">
-        Asking as <code>{question.viewer}</code> at {istStamp(question.at)}. The conversation lives in this page only.
-      </p>
-      <div className="chat-log" aria-live="polite">
-        {turns.map((t, i) => (
-          <div key={i} className={`msg ${t.who}`}>
-            {t.text}
-            {t.reply ? (
-              <p className="muted" style={{ margin: '.4rem 0 0' }}>
-                {t.reply.model_used ? 'Written by the model.' : 'Model not used: plain template.'}{' '}
-                {t.reply.guard.length ? `Guard: ${t.reply.guard.join('; ')}.` : 'No guard reasons.'}
-              </p>
-            ) : null}
-            {t.reply?.blocked ? (
-              <details>
-                <summary>Blocked model reply</summary>
-                <p className="muted">Unchecked text the guard stopped: {t.reply.guard.join('; ')}.</p>
-                <p>{t.reply.blocked}</p>
-              </details>
-            ) : null}
+            </TabsContent>
           </div>
-        ))}
-      </div>
-      <form onSubmit={send} className="stack">
-        <label htmlFor="message">Your message</label>
-        <textarea id="message" value={message} maxLength={2000} onChange={(e) => setMessage(e.target.value)} />
-        <div className="row">
-          <button type="submit" className="primary" disabled={busy || !message.trim()}>
-            {busy ? 'Sending.' : 'Send'}
-          </button>
-        </div>
-        {error ? <p role="alert" className="bad">{error}</p> : null}
-      </form>
-    </>
+        </Tabs>
+        </PeopleProvider>
+      </RecordProvider>
+    </div>
   );
 }
+
+function AnswerSkeleton() {
+  return (
+    <div className="flex flex-col gap-3" role="status" aria-label="Loading the answer">
+      <Skeleton className="h-6 w-2/3" />
+      {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-24 w-full" />)}
+    </div>
+  );
+}
+

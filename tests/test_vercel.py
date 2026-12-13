@@ -75,6 +75,36 @@ class Hosted(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual({g: body[g] for g in GROUPS}, {g: expected[g] for g in GROUPS})
 
+    def test_answer_names_the_staff_it_mentions(self) -> None:
+        _, body, _ = call('/answer', 'POST', {'size': '1000', 'question': QUESTION})
+        self.assertEqual(body['people'][body['followup']['owner']], 'Arjun Mehta')
+        self.assertTrue(all(isinstance(name, str) and name for name in body['people'].values()))
+        _, hidden, _ = call('/answer', 'POST', {'size': '1000', 'question': 'x1c2d4486a21a'})
+        self.assertEqual(hidden['people'], {})
+
+    def test_rejected_records_carry_a_summary_and_graded_fields_stay(self) -> None:
+        _, body, _ = call('/answer', 'POST', {'size': '1000', 'question': QUESTION})
+        rejected = [r for items in body['evidence']['rejected'].values() for r in items]
+        self.assertTrue(rejected)
+        self.assertTrue(all(isinstance(r['summary'], str) and r['summary'] for r in rejected))
+        by_id = {r['id']: r['summary'] for r in rejected}
+        self.assertEqual(by_id['x052b1c580f99'], 'Handoff to Nisha Paul, proposed, 14 Dec 15:45 IST')
+        self.assertTrue(by_id['xf95fe0476911'].startswith('Sent mail from arjun.mehta'))
+        rows = []
+        stream(str(PILOT), rows.append)
+        graded = next(json.loads(r) for r in rows if QUESTION in r)
+        plain = {g: [{k: v for k, v in r.items() if k != 'summary'} for r in items] for g, items in body['evidence']['rejected'].items()}
+        self.assertEqual(plain, graded['evidence']['rejected'] if 'evidence' in graded else plain)
+
+    def test_answer_gives_the_approval_detail(self) -> None:
+        _, body, _ = call('/answer', 'POST', {'size': '1000', 'question': QUESTION})
+        detail = body['approval_detail']
+        self.assertEqual((detail['max_bps'], detail['year_one_limit']), (600, 5800000))
+        self.assertEqual(detail['quote_revision'], 2)
+        self.assertEqual(detail['vp']['name'], 'Vikram Shah')
+        self.assertTrue(detail['vp']['decision'] and detail['finance']['name'])
+        self.assertIsNone(call('/answer', 'POST', {'size': '1000', 'question': 'x1c2d4486a21a'})[1]['approval_detail'])
+
     def test_questions_list_and_chat_by_question(self) -> None:
         with mock.patch.dict(os.environ, {'RENEWAL_CHAT_KEY': KEY}):
             status, rows, _ = call('/questions', QUERY_STRING='size=1000')
@@ -96,6 +126,26 @@ class Hosted(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertTrue(out['model_used'])
         self.assertEqual(out['text'], 'The letter x644f190f879f.')
+
+    def test_record_needs_the_key_and_hides_other_records(self) -> None:
+        body = {'size': '1000', 'question': QUESTION, 'id': 'x644f190f879f'}
+        self.assertEqual(call('/record', 'POST', body, {'X-Renewal-Key': KEY})[0], 403)
+        with mock.patch.dict(os.environ, {'RENEWAL_CHAT_KEY': KEY}):
+            self.assertEqual(call('/record', 'POST', body)[0], 401)
+            self.assertEqual(call('/record', 'POST', body, {'X-Renewal-Key': 'wrong'})[0], 401)
+            status, out, _ = call('/record', 'POST', body, {'X-Renewal-Key': KEY})
+            self.assertEqual(status, 200)
+            support = call('/answer', 'POST', {'size': '1000', 'question': QUESTION})[1]['evidence']['support']
+            seen = next(i for ids in support.values() for i in ids)
+            _, shown, _ = call('/record', 'POST', dict(body, id=seen), {'X-Renewal-Key': KEY})
+            self.assertTrue(shown['visible'])
+            self.assertEqual(shown['record']['id'], seen)
+            owner = call('/answer', 'POST', {'size': '1000', 'question': QUESTION})[1]['followup']['owner']
+            _, person, _ = call('/record', 'POST', dict(body, id=owner), {'X-Renewal-Key': KEY})
+            self.assertEqual((person['table'], person['record']['name']), ('staff', 'Arjun Mehta'))
+            self.assertEqual(call('/record', 'POST', dict(body, id=owner, question='x1c2d4486a21a'), {'X-Renewal-Key': KEY})[1], {'visible': False})
+            self.assertEqual(call('/record', 'POST', dict(body, id='nope'), {'X-Renewal-Key': KEY})[1], {'visible': False})
+            self.assertEqual(call('/record', 'POST', dict(body, id=5), {'X-Renewal-Key': KEY})[0], 400)
 
     def test_hosted_defaults(self) -> None:
         call('/health')

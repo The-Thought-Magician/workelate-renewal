@@ -13,7 +13,7 @@ Tests pass on Python 3.9, 3.12 and 3.14.
 | --- | --- |
 | `run.py` | Prints one JSON answer per question for a data folder. |
 | `demo.py` | Shows one answer, one task replay or one live event as readable text. |
-| `server.py` | The local JSON server: `/answer`, `/chat`, `/event` and `/questions`. |
+| `server.py` | The local JSON server: `/answer`, `/chat`, `/record`, `/event`, `/questions` and `/tasks`. |
 | `bench.py` | Fills the timing table on this machine. |
 | `renewal/` | The agent code: loading and indexing, the rules, evidence, tools, fact lines, the guard and the model call. |
 | `api/` | The Vercel Python function that serves the same routes. |
@@ -49,9 +49,11 @@ Deploy from the repo root.
 | Route | Access | What it does |
 | --- | --- | --- |
 | `GET /health` | Public | Returns `{"ok": true}`. |
-| `GET /questions?size=1000` or `10000` | Public | Returns every question of that size as `{id, org, viewer, task, at, text}` in file order. It makes no model call. |
-| `POST /answer` | Public | Returns the five groups, drafts and evidence. Takes `question` (an id) or `org`, `viewer`, `task`, `at`. It makes no model call. |
+| `GET /questions?size=1000` or `10000` | Public | Returns every question of that size as `{id, org, viewer, task, at, text, task_title, asker_name}` in file order; the title and the asker's staff name are null when unknown. It makes no model call. |
+| `GET /tasks?size=1000` or `10000` | Public | Returns one `{id, org, title, owner_name, due, questions}` per task that has questions. It makes no model call. |
+| `POST /answer` | Public | Returns the five groups, drafts, evidence and `people` (staff ID to name for the staff the answer names) and `approval_detail` (policy limits, quote revision, and each sign-off's signer and decision). Takes `question` (an id) or `org`, `viewer`, `task`, `at`. It makes no model call. |
 | `POST /chat` | Needs header `X-Renewal-Key` | Explains the answer in words with the model, then checks the text. Takes `question` or `org`, `viewer`, `task`, `at`, plus `message`. |
+| `POST /record` | Needs header `X-Renewal-Key` | Returns one record the question's viewer can see at the question's clock (or the name of a staff member the answer names), as `{ok, visible, table, record}`, or `{visible: false}`. Takes `size`, `question` and `id`. It makes no model call. |
 | `POST /event` | Off | Always returns 403 when hosted. |
 
 Set these environment variables on Vercel:
@@ -59,7 +61,7 @@ Set these environment variables on Vercel:
 | Variable | Purpose |
 | --- | --- |
 | `GEMINI_API_KEY` | Key for the model behind `/chat`. |
-| `RENEWAL_CHAT_KEY` | The value callers must send in `X-Renewal-Key`. If unset, `/chat` returns 403; a wrong or missing key returns 401. |
+| `RENEWAL_CHAT_KEY` | The value callers must send in `X-Renewal-Key` for `/chat` and `/record`. If unset, they return 403; a wrong or missing key returns 401. |
 | `RENEWAL_DAILY_USD` | Daily model spend cap in US dollars; the default is 0.50. |
 
 The function keeps its state and cost log under the temp directory, so the cap counts per running instance.

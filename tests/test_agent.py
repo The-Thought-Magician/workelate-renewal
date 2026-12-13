@@ -406,7 +406,7 @@ class ServerTests(Scratch):
 
     def test_no_access_gets_no_drafts_or_evidence(self) -> None:
         _, out = self.post('/answer', self.chat_body(viewer='nobody'))
-        self.assertEqual(out, dict({g: None for g in server.GROUPS}, q=None, drafts=None, evidence=None))
+        self.assertEqual(out, dict({g: None for g in server.GROUPS}, q=None, drafts=None, evidence=None, people={}, approval_detail=None))
 
     def test_chat_prompt_holds_only_in_view_ids(self) -> None:
         prompts = []
@@ -480,10 +480,23 @@ class ServerTests(Scratch):
         with open(PILOT / 'questions.jsonl', encoding='utf-8') as lines:
             ids = [json.loads(line)['id'] for line in lines]
         self.assertEqual([r['id'] for r in rows], ids)
-        self.assertEqual(set(rows[0]), {'id', 'org', 'viewer', 'task', 'at', 'text'})
+        self.assertEqual(set(rows[0]), {'id', 'org', 'viewer', 'task', 'at', 'text', 'task_title', 'asker_name'})
         self.assertIs(server.dispatch(self.app, 'GET', '/questions?size=1000', b'', 'a')[1], rows)
         self.assertEqual(server.dispatch(self.app, 'GET', '/questions?size=7', b'', 'a')[0], 400)
         self.assertEqual(server.dispatch(self.app, 'GET', '/questions', b'', 'a')[0], 400)
+
+    def test_tasks_list_summarises_each_task(self) -> None:
+        status, tasks = server.dispatch(self.app, 'GET', '/tasks?size=1000', b'', 'a')
+        self.assertEqual(status, 200)
+        rows = server.dispatch(self.app, 'GET', '/questions?size=1000', b'', 'a')[1]
+        self.assertEqual(sum(t['questions'] for t in tasks), len(rows))
+        self.assertEqual(len({t['id'] for t in tasks}), len(tasks))
+        task = next(t for t in tasks if t['id'] == 'x79d7179279ab')
+        self.assertEqual((task['org'], task['title'], task['owner_name'], task['questions']), ('TW', 'Confirm bus reservation with Kavya', 'Arjun Mehta', 7))
+        self.assertEqual(set(task), {'id', 'org', 'title', 'owner_name', 'due', 'questions'})
+        self.assertEqual(rows[0]['asker_name'], 'Leena Das')
+        self.assertIs(server.dispatch(self.app, 'GET', '/tasks?size=1000', b'', 'a')[1], tasks)
+        self.assertEqual(server.dispatch(self.app, 'GET', '/tasks', b'', 'a')[0], 400)
 
     def test_chat_bad_text_becomes_the_template(self) -> None:
         self.reply = 'Pay INR 99,99,999 to x123456789abc now.'
