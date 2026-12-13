@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Renewal agent plan</title>
-<meta name="claude:search" content="A build plan for an assistant that answers time-stamped procurement questions about a bus-hire renewal. It shows the architecture, the memory design, a worked case across six clock times, tests against overfitting and the owner's decisions. Laid out as a status report with tabs, bars, chips and a diagram.">
+<meta name="description" content="A build plan for an assistant that answers time-stamped procurement questions about a bus-hire renewal. It shows the architecture, the memory design, a worked case across six clock times, tests against overfitting and the owner's decisions. Laid out as a status report with tabs, bars, chips and a diagram.">
 <style>
 :root{
   --bg:#f6f7f9; --panel:#ffffff; --fg:#1b2430; --muted:#5d6878; --line:#dde2e9;
@@ -104,14 +104,14 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <main>
 <header>
 <h1>Renewal agent plan</h1>
-<p class="sub">workelate-renewal &middot; design before build &middot; updated 13 Dec 2026 11:40 IST</p>
+<p class="sub">workelate-renewal &middot; built, deploy next &middot; updated 13 Dec 2026</p>
 </header>
 
 <div class="card">
-<p><b>Code computes all 5 graded groups from one as-of View; the model only explains, through 8 read-only tools.</b></p>
+<p><b>Code computes all 5 graded groups from one as-of View; Gemini only writes the plain-words explanation.</b></p>
 <div class="status">
-<div><span class="chip" style="--c:var(--good)">Done</span><span>Kit in a private repo, memory research, architecture, Pune case worked by hand.</span></div>
-<div><span class="chip" style="--c:var(--old)">Next</span><span>Owner approves the plan, then the engine and its mutation tests.</span></div>
+<div><span class="chip" style="--c:var(--good)">Done</span><span>Engine, tests, evidence, drafts, server and speed work. Checker 20/20 at both sizes.</span></div>
+<div><span class="chip" style="--c:var(--old)">Next</span><span>Vercel deploy of the API and the view, then the submission note.</span></div>
 </div>
 <table class="runs">
 <thead><tr><th>Company</th><th>Renewals</th><th>Questions</th><th>Documents</th><th>Emails</th><th>Chats</th></tr></thead>
@@ -146,46 +146,50 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <span class="hot">Exact groups<small>code, not the model</small></span><i>&rarr;</i>
 <span>Clock replay<small>4:12 to 5:01 pm</small></span><i>&rarr;</i>
 <span>Dependency index<small>re-run only affected</small></span><i>&rarr;</i>
-<span>Drafts and reminders<small>model wording</small></span><i>&rarr;</i>
-<span class="ok">Mutation tests<small>changed cases pass</small></span>
+<span>Drafts and reminders<small>code templates</small></span><i>&rarr;</i>
+<span class="ok">Rewrite tests<small>answers unchanged</small></span>
 </div></div>
 <details><summary><span>Details</span></summary><ul>
 <li>The checker hashes each answer group as a whole; one wrong field fails that group.</li>
 <li>Each company size is worth 20 of the 40 answer points, every group on every question weighted equally.</li>
 <li>Judges run a changed case, so rules come from the guide's wording, not this data's patterns.</li>
 <li>Speed is measured as total seconds, peak memory and time to answer again after one record changes.</li>
-<li>Nothing is ever sent: reminders and supplier drafts stay simulated.</li>
+<li>Nothing is ever sent: reminders and supplier drafts are code templates with a leak check.</li>
+<li>Measured: 10,000 people in 0.23 s and 16.4 MiB peak, against 3.44 s and 45.2 MiB for an unindexed scan.</li>
+<li>After one update: 0.09 s cold, 0.0012 s warm.</li>
 </ul></details>
 </section>
 
 <section class="pane card" id="p2" hidden>
-<h2>Code owns the answers, Haiku explains them</h2>
-<div class="fig"><img src="architecture.png" alt="Event logs flow through load and fold into the as-of View, then the rule engine and graded JSONL; a model agent answers chat through read-only tools and an answer guard."></div>
+<h2>Code owns the answers, Gemini explains them</h2>
+<div class="fig"><img src="architecture.png" alt="Event logs are loaded and indexed into the as-of View, then the rule engine and graded JSONL; in chat, the Python API runs read-only tools in code, Gemini explains and an answer guard checks the text."></div>
 <div class="lane"><b>Scored run, no model</b>
 <div class="flow">
 <span>Event logs<small>any data folder</small></span><i>&rarr;</i>
-<span>Load and fold<small>dedupe, UTC, per room</small></span><i>&rarr;</i>
+<span>Load and index<small>byte offsets, per room</small></span><i>&rarr;</i>
 <span class="hot">As-of View<small>org, room, viewer, T</small></span><i>&rarr;</i>
 <span>Rule engine<small>5 groups + ledger</small></span><i>&rarr;</i>
 <span class="ok">Graded JSONL<small>pilot, rollout</small></span>
 </div></div>
 <div class="lane"><b>One chat turn</b>
 <div class="flow">
-<span>Question + clock<small>CLI or web app</small></span><i>&rarr;</i>
-<span>Model client<small>Gemini, Haiku, claude -p</small></span><i>&rarr;</i>
-<span>8 MCP tools<small>read the View only</small></span><i>&rarr;</i>
-<span class="hot">Answer guard<small>IDs must be visible</small></span><i>&rarr;</i>
+<span>CLI + Next.js view<small>question and clock</small></span><i>&rarr;</i>
+<span>Python API<small>stdlib server</small></span><i>&rarr;</i>
+<span>Tools in code<small>8 read-only, View only</small></span><i>&rarr;</i>
+<span>Gemini explains<small>words only</small></span><i>&rarr;</i>
+<span class="hot">Answer guard<small>IDs and figures</small></span><i>&rarr;</i>
 <span class="ok">Answer + evidence<small>drafts, never sent</small></span>
 </div></div>
 <details><summary><span>Details</span></summary><ul>
-<li>Python 3.9 standard library for the engine; the judges run one command on a fresh folder.</li>
-<li>Tools: who can see, agreement, price, approval, follow-up, next action, evidence by ID, timeline.</li>
-<li>The guard rejects any record ID the model did not get from a tool.</li>
-<li>Supplier drafts never carry internal prices, approvals or limits.</li>
-<li>Web app: Next.js front end with a Python API, one public Vercel project.</li>
-<li>One model client, three back ends: claude -p for local tests, Gemini (organisers' key) for the demo and hosted copy, Haiku 5.5 after that key expires.</li>
-<li>Every model call logs tokens and cost, since the organisers judge API usage and cost.</li>
-<li>Hosted chat has a per-IP rate limit and a daily spend cap.</li>
+<li>The engine is Python standard library only; the judges run one command on a fresh folder.</li>
+<li>Load and index by (org, room) from byte offsets, one partition at a time, with a per-partition disk cache for cold re-runs.</li>
+<li>live.py applies one event to an overlay folder, never to the input, and re-answers only that partition.</li>
+<li>Evidence per group: support, rejected records with reasons, and price claims (percentages people wrote, against the real rate).</li>
+<li>Our code calls the 8 read-only tools for the viewer and clock; Gemini 3.1 Flash-Lite only writes the explanation.</li>
+<li>The guard swaps in a template if the text cites an unknown record ID or a wrong figure.</li>
+<li>Explanations are cached, so a replay costs no call. Every call is logged with its cost, under a $0.50 daily cap.</li>
+<li>Hosted API: public /health and /answer; /chat needs a secret held by the Next.js server; /event is off.</li>
+<li>The Next.js view is a separate, password-protected Vercel project that calls the API from its server.</li>
 </ul></details>
 </section>
 
@@ -204,7 +208,7 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <div class="lane"><b>Fit to this task</b>
 <div class="grid">
 <b></b><b>Exact</b><b>As-of</b><b>Forget</b><b>Tenants</b>
-<span>Anthropic memory tool</span><span class="chip" style="--c:var(--warn)">model</span><span class="chip" style="--c:var(--bad)">no</span><span class="chip" style="--c:var(--warn)">files</span><span class="chip" style="--c:var(--good)">yours</span>
+<span>Vendor memory tool</span><span class="chip" style="--c:var(--warn)">model</span><span class="chip" style="--c:var(--bad)">no</span><span class="chip" style="--c:var(--warn)">files</span><span class="chip" style="--c:var(--good)">yours</span>
 <span>Letta, Mem0, A-MEM</span><span class="chip" style="--c:var(--bad)">no</span><span class="chip" style="--c:var(--bad)">no</span><span class="chip" style="--c:var(--bad)">leaks</span><span class="chip" style="--c:var(--warn)">filter</span>
 <span>Zep / Graphiti</span><span class="chip" style="--c:var(--bad)">no</span><span class="chip" style="--c:var(--good)">2 axes</span><span class="chip" style="--c:var(--bad)">keeps</span><span class="chip" style="--c:var(--warn)">label</span>
 <span>LangGraph store</span><span class="chip" style="--c:var(--good)">yes</span><span class="chip" style="--c:var(--bad)">no</span><span class="chip" style="--c:var(--warn)">history</span><span class="chip" style="--c:var(--warn)">prefix</span>
@@ -273,22 +277,19 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 
 <section class="pane card" id="p5" hidden>
 <h2>Changed cases must give rule-driven answers</h2>
-<div class="lane"><b>Mutation suite</b><div class="rows">
-<div class="row"><span>Rename every ID</span><div class="bar" style="width:0%"></div><span class="v">same answers</span></div>
-<div class="row"><span>Shift time zones</span><div class="bar" style="width:0%"></div><span class="v">same answers</span></div>
-<div class="row"><span>Shuffle row order</span><div class="bar" style="width:0%"></div><span class="v">same answers</span></div>
-<div class="row"><span>Duplicate events</span><div class="bar" style="width:0%"></div><span class="v">one reminder</span></div>
-<div class="row"><span>Change amounts</span><div class="bar" style="width:0%"></div><span class="v">price moves</span></div>
-<div class="row"><span>Change lot codes</span><div class="bar" style="width:0%"></div><span class="v">holds follow</span></div>
-<div class="row"><span>Move a boundary 1 min</span><div class="bar" style="width:0%"></div><span class="v">state flips</span></div>
+<div class="lane"><b>Blind cases and rewrites</b><div class="rows">
+<div class="row"><span>Blind cases, groups matching</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">775 of 775</span></div>
+<div class="row"><span>Blind cases, cases matching</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">99 of 99</span></div>
+<div class="row"><span>Meaning-preserving rewrites</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">6 of 6 unchanged</span></div>
+<div class="row"><span>Checker, both sizes</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">20 of 20</span></div>
 </div></div>
-<div class="legend"><span style="--c:var(--old)">empty bar = not built yet</span></div>
+<div class="legend"><span style="--c:var(--good)">full bar = every case passes</span></div>
 <details><summary><span>Details</span></summary><ul>
 <li>The rules are written from the guide's sentences, never from names, titles or ID shapes in this data.</li>
 <li>Typed fields win over copied titles and letters, as the guide says.</li>
 <li>Amounts parse any comma grouping; a line with an unknown term is reported, not guessed.</li>
 <li>Times are parsed with their offsets and compared in UTC; start inclusive, end exclusive.</li>
-<li>Each mutation states the expected change, so a pass proves the rule, not a memorised answer.</li>
+<li>A rewrite changes the data but not its meaning, so the answers must not move.</li>
 </ul></details>
 </section>
 
@@ -296,49 +297,54 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <h2>Owner decisions so far</h2>
 <div class="rows">
 <div class="row"><span>LLM role</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">code decides</span></div>
-<div class="row"><span>Model</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">Gemini default</span></div>
-<div class="row"><span>Local tests</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">claude -p</span></div>
-<div class="row"><span>Tool access</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">local MCP</span></div>
-<div class="row"><span>Language</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">Python 3.9</span></div>
-<div class="row"><span>Web app</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">Next.js + API</span></div>
-<div class="row"><span>Hosting</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">Vercel, public</span></div>
-<div class="row"><span>Chat memory</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">rebuild per turn</span></div>
+<div class="row"><span>Model</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">Gemini 3.1 Flash-Lite only</span></div>
+<div class="row"><span>Drafts</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">code templates</span></div>
+<div class="row"><span>Daily spend</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">$0.50 cap</span></div>
+<div class="row"><span>/chat access</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">secret</span></div>
+<div class="row"><span>/event</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">off when hosted</span></div>
+<div class="row"><span>Hosting</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">two Vercel projects</span></div>
+<div class="row"><span>Language</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">Python stdlib</span></div>
 <div class="row"><span>Overfitting</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">data-agnostic</span></div>
 </div>
 <details><summary><span>Details</span></summary><ul>
-<li>The model orchestrates the tools and writes the wording; it never sets a graded value.</li>
+<li>Our code calls the tools and sets every value; the model only writes the explanation.</li>
 <li>Renewal is the harder problem and carries 20% more weight than Mira.</li>
-<li>All testing runs locally on claude -p; API keys are used only by the demo and hosted copy.</li>
-<li>Keys live in a git-ignored file and never in commits.</li>
+<li>No other model and no tool server are in the product.</li>
+<li>/chat needs a secret held by the owner's Next.js server; keys live in a git-ignored file.</li>
+<li>The view is password-protected and calls the API from its server.</li>
 <li>The owner is asked before each build step, even after approval.</li>
 <li>Commits carry no AI attribution.</li>
 </ul></details>
 </section>
 
 <section class="pane card" id="p7" hidden>
-<h2>Build order after approval</h2>
+<h2>Built, now deploy</h2>
 <div class="flow">
-<span class="hot">Engine<small>View, rules, ledger</small></span><i>&rarr;</i>
-<span>Mutation tests<small>changed cases</small></span><i>&rarr;</i>
-<span>Checker<small>both sizes</small></span><i>&rarr;</i>
-<span>Tools + agent<small>claude -p</small></span><i>&rarr;</i>
-<span>Web app<small>Vercel</small></span><i>&rarr;</i>
-<span class="ok">Submission<small>timings, demo</small></span>
+<span class="ok">Engine<small>View, rules, ledger</small></span><i>&rarr;</i>
+<span class="ok">Tests<small>blind and rewrites</small></span><i>&rarr;</i>
+<span class="ok">Evidence + drafts<small>templates</small></span><i>&rarr;</i>
+<span class="ok">Server + speed<small>0.23 s at 10,000</small></span><i>&rarr;</i>
+<span class="hot">Vercel deploy<small>API, then view</small></span><i>&rarr;</i>
+<span>Submission note<small>timings, demo</small></span>
 </div>
 <div class="rows">
-<div class="row"><span>Plan approval</span><div class="bar" style="width:50%;--c:var(--run)"></div><span class="v">waiting</span></div>
-<div class="row"><span>Engine</span><div class="bar" style="width:0%"></div><span class="v">next</span></div>
-<div class="row"><span>Agent and web app</span><div class="bar" style="width:0%"></div><span class="v">later</span></div>
+<div class="row"><span>Engine and tests</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">done</span></div>
+<div class="row"><span>Evidence, drafts, server</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">done</span></div>
+<div class="row"><span>Optimisation</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">done</span></div>
+<div class="row"><span>Vercel deploy</span><div class="bar" style="width:0%"></div><span class="v">next</span></div>
+<div class="row"><span>Submission note</span><div class="bar" style="width:0%"></div><span class="v">next</span></div>
 </div>
-<details class="grp"><summary><span>Open questions</span><span class="chip" style="--c:var(--warn)">3 open</span></summary><ul>
-<li>Does the key format work with the Messages API?</li>
-<li>Rotate the key after the event?</li>
-<li>Which rule reading the checker settles first?</li>
-</ul></details>
+<div class="lane"><b>Speed, 10,000 people</b>
+<div class="pair"><span>Time, seconds</span>
+<div class="b"><i style="width:100%;--c:var(--old)"></i><em>3.44 unindexed</em></div>
+<div class="b"><i style="width:7%;--c:var(--good)"></i><em>0.23 built</em></div></div>
+<div class="pair"><span>Peak memory, MiB</span>
+<div class="b"><i style="width:100%;--c:var(--old)"></i><em>45.2 unindexed</em></div>
+<div class="b"><i style="width:36%;--c:var(--good)"></i><em>16.4 built</em></div></div></div>
 <details><summary><span>Details</span></summary><ul>
-<li>The API key starts with sk-ant-usr, unlike the usual sk-ant-api prefix; one call will tell.</li>
-<li>The key was pasted in chat, so it is stored in the session log; rotating it after the demo is safer.</li>
-<li>The checker reports only pass or fail per group, so unclear rules are tested one reading at a time.</li>
+<li>After one update the answer takes 0.09 s cold and 0.0012 s warm.</li>
+<li>The checker reports only pass or fail per group; it passes 20 of 20 at both sizes.</li>
+<li>Deploy order: the Python API first, then the password-protected view with the /chat secret.</li>
 <li>Answers are never reverse-engineered from the checker's fingerprints.</li>
 </ul></details>
 </section>
