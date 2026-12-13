@@ -10,7 +10,6 @@ import os
 import re
 import shutil
 import signal
-import socketserver
 import sys
 import tempfile
 import time
@@ -89,7 +88,8 @@ class Limiter:
 class App:
     """State per bundled size, the rate limiter and the model switch."""
 
-    def __init__(self, overlay_root: Optional[str] = None, daily_usd: Optional[float] = None) -> None:
+    def __init__(self, overlay_root: Optional[str] = None, daily_usd: Optional[float] = None, hosted: bool = False) -> None:
+        self.hosted = hosted
         self.owns_overlay = overlay_root is None
         self.overlay_root = overlay_root or tempfile.mkdtemp(prefix='renewal-overlay-', dir=tempfile.gettempdir())
         self.states: Dict[str, State] = {}
@@ -186,6 +186,16 @@ def ctx_of(state: State, body: Body) -> tools.Ctx:
         raise BadRequest('at is not a time') from None
 
 
+def chat_authorized(key: Optional[str]) -> int:
+    """0 if the key matches RENEWAL_CHAT_KEY, 403 if no key is configured, 401 otherwise."""
+    expected = os.environ.get('RENEWAL_CHAT_KEY')
+    if not expected:
+        return 403
+    if key and hmac.compare_digest(key.encode(), expected.encode()):
+        return 0
+    return 401
+
+
 def authorized(header: Optional[str]) -> int:
     """0 if the bearer token matches RENEWAL_EVENT_TOKEN, 403 if events are disabled, 401 otherwise."""
     token = os.environ.get('RENEWAL_EVENT_TOKEN')
@@ -224,7 +234,7 @@ def next_session(session: Body, ctx: tools.Ctx, message: str, cited: List[str]) 
 
 
 def dispatch(app: App, method: str, path: str, body_bytes: bytes, ip: str, now: Optional[float] = None,
-             auth: Optional[str] = None) -> Tuple[int, Body]:
+             auth: Optional[str] = None, chat_key: Optional[str] = None) -> Tuple[int, Body]:
     """(status, payload) of one request; the transport layer only moves bytes."""
     if not app.limiter.allow(ip, time.monotonic() if now is None else now):
         return 429, {'error': 'rate limit'}
@@ -237,9 +247,13 @@ def dispatch(app: App, method: str, path: str, body_bytes: bytes, ip: str, now: 
         if method != 'POST':
             return 405, {'error': 'method not allowed'}
         if path == '/event':
-            refused = authorized(auth)
+            refused = 403 if app.hosted else authorized(auth)
             if refused:
                 return refused, {'error': 'events are disabled' if refused == 403 else 'unauthorized'}
+        if path == '/chat' and app.hosted:
+            refused = chat_authorized(chat_key)
+            if refused:
+                return refused, {'error': 'chat is disabled' if refused == 403 else 'unauthorized'}
         try:
             body = json.loads(body_bytes.decode('utf-8'))
         except ValueError:
@@ -253,9 +267,14 @@ def dispatch(app: App, method: str, path: str, body_bytes: bytes, ip: str, now: 
         return 500, {'error': 'internal error'}
 
 
-class Handler(socketserver.StreamRequestHandler):
+class Handler:
+    """Request logic; make_server mixes it into a socketserver stream handler."""
+
     timeout = 10
     app: App
+    rfile: Any
+    wfile: Any
+    client_address: Any
 
     def reply(self, status: int, payload: Body) -> None:
         data = json.dumps(payload, ensure_ascii=False).encode('utf-8')
@@ -305,8 +324,9 @@ class Handler(socketserver.StreamRequestHandler):
         return dispatch(self.app, method, target, body, self.client_address[0], auth=auth)
 
 
-def make_server(app: App, host: str = '127.0.0.1', port: int = 8080) -> socketserver.TCPServer:
-    handler = type('BoundHandler', (Handler,), {'app': app})
+def make_server(app: App, host: str = '127.0.0.1', port: int = 8080) -> Any:
+    import socketserver
+    handler = type('BoundHandler', (Handler, socketserver.StreamRequestHandler), {'app': app})
     socketserver.TCPServer.allow_reuse_address = True
     return socketserver.TCPServer((host, port), handler)
 
