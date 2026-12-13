@@ -1,7 +1,7 @@
 """Eight read-only tools over a live state for one (org, viewer, task, clock)."""
 from __future__ import annotations
 
-from .engine import answer
+from .engine import GROUPS
 from .index import ROOM_TABLES
 from .load import format_time, parse_time
 from .view import View, has_access, seen
@@ -18,7 +18,6 @@ REFUSED: 'Result' = {'ok': False, 'refused': 'no access'}
 NOT_VISIBLE: 'Result' = {'ok': False, 'visible': False}
 TIMELINE_CAP = 200
 TEXT_CAP = 6000
-DRAFTS_NOTE = 'drafts are not wired yet'
 KIND_FIELD = {'documents': 'kind', 'mail': 'delivery', 'signoffs': 'decision', 'access': 'state', 'handoffs': 'status',
               'reminders': 'status'}
 
@@ -36,22 +35,71 @@ class Ctx:
             store = state.index.store((org, self.task['room']))
             self.view = View(store, org, self.task['room'], viewer, self.t)
             self.allowed = has_access(self.view)
-        self._groups: Optional[Result] = None
+        self._explained: Optional[Result] = None
+        self._drafts: Optional[Result] = None
+
+    def explained(self) -> Result:
+        """The five groups with support, rejected and claims, computed once through the View."""
+        if self._explained is None:
+            from .evidence import explain
+            row = {'id': 'tool', 'org': self.org, 'viewer': self.viewer, 'task': self.task_id, 'at_s': self.t}
+            out = explain(self.view.store, row)  # type: ignore[union-attr]
+            out.pop('q')
+            self._explained = out
+        return self._explained
 
     def groups(self) -> Result:
-        if self._groups is None:
-            row = {'id': 'tool', 'org': self.org, 'viewer': self.viewer, 'task': self.task_id, 'at_s': self.t}
-            out = answer(self.view.store, row)  # type: ignore[union-attr]
-            out.pop('q')
-            self._groups = out
-        return self._groups
+        out = self.explained()
+        return {g: out[g] for g in GROUPS}
+
+    def drafts(self) -> Result:
+        if self._drafts is None:
+            self._drafts = drafts_of(self)
+        return self._drafts
+
+    def evidence(self) -> Result:
+        out = self.explained()
+        return {'support': out['support'], 'rejected': out['rejected'], 'claims': out['claims']}
+
+
+def draft_view(draft: Any) -> Result:
+    from .drafts import leaks, render
+    text = render(draft)
+    found = leaks(text)
+    return {'kind': draft.kind, 'to': draft.to, 'subject': draft.subject, 'text': text, 'leak_check': {'clean': not found, 'found': found}}
+
+
+def drafts_of(ctx: Ctx) -> Result:
+    """Template drafts for the action; a supplier draft that fails the leak check is withheld with a note."""
+    from .drafts import reminder, supplier_hold
+    from .load import format_time
+    out = ctx.explained()
+    action, follow, terms = out['next'], out['followup'], out['agreement']
+    drafts: Result = {'reminder': None, 'supplier_hold': None, 'note': None}
+    if action is None:
+        drafts['note'] = 'No draft: the agreement text is incomplete.'
+        return drafts
+    person = ctx.view.store.staff(ctx.org, follow['owner'])  # type: ignore[union-attr]
+    owner = (person or {}).get('name', follow['owner'])
+    if action['reminder'] in ('create', 'replace', 'keep'):
+        drafts['reminder'] = draft_view(reminder(owner, action['ring'], follow['due'], ctx.task_id, action['reminder'], format_time(ctx.t)))
+    if action['action'] == 'request_hold':
+        hold = draft_view(supplier_hold(terms['lot'], terms['desk'], owner))
+        if hold['leak_check']['clean']:
+            drafts['supplier_hold'] = hold
+        else:
+            drafts['note'] = 'The supplier draft was withheld: it failed the leak check (%s).' % ', '.join(hold['leak_check']['found'])
+    if drafts['reminder'] is None and drafts['supplier_hold'] is None and drafts['note'] is None:
+        drafts['note'] = 'No draft is needed for this action.'
+    return drafts
 
 
 def group_tool(name: str) -> Callable[[Ctx], Result]:
     def tool(ctx: Ctx) -> Result:
         if not ctx.allowed:
             return dict(REFUSED)
-        return {'ok': True, name: ctx.groups()[name]}
+        out = ctx.explained()
+        return {'ok': True, name: out[name], 'support': out['support'][name], 'rejected': out['rejected'][name]}
     tool.__name__ = name
     return tool
 
@@ -78,7 +126,10 @@ def agreement(ctx: Ctx) -> Result:
 
 
 def price(ctx: Ctx) -> Result:
-    return group_tool('price')(ctx)
+    out = group_tool('price')(ctx)
+    if out['ok']:
+        out['claims'] = ctx.explained()['claims']
+    return out
 
 
 def approval(ctx: Ctx) -> Result:
@@ -90,10 +141,10 @@ def followup(ctx: Ctx) -> Result:
 
 
 def next_action(ctx: Ctx) -> Result:
-    """The next group plus a placeholder until renewal.drafts is wired (reminder and supplier_hold drafts)."""
+    """The next group plus the reminder and supplier hold drafts."""
     out = group_tool('next')(ctx)
     if out['ok']:
-        out['drafts'] = {'note': DRAFTS_NOTE}
+        out['drafts'] = ctx.drafts()
     return out
 
 
@@ -138,10 +189,10 @@ TOOLS: Dict[str, Callable[..., Result]] = {
 DOCS = {
     'who_can_see': 'Viewers who currently have access to the task room.',
     'agreement': 'Signed agreement terms: lot, desk, cut-off, riders, original and current annual charge.',
-    'price': 'Best eligible supplier quote and its increase against the current charge.',
+    'price': 'Best eligible supplier quote, its increase against the current charge, and every percentage claimed in visible mail or chat.',
     'approval': 'Policy, VP and finance sign-offs, limit check, pause instruction.',
     'followup': 'Task owner, handoff, promise time, reservation state and receipt.',
-    'next_action': 'The next action, the reminder proposal and the draft note.',
+    'next_action': 'The next action, the reminder proposal and the template drafts with their leak checks.',
     'evidence': 'One visible record by ID, or a not-visible result.',
     'timeline': 'Headers of every visible record in time order.',
 }
