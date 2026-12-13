@@ -124,6 +124,10 @@ The graded lines come only from the tool, so the model can never change a score.
 I tested it on the whole pilot with a stand-in model before using Gemini.
 It made 242 calls in 62 seconds, called the tool for all 121 questions, and the checker gave 20/20 with output byte-identical to plain `run.py`.
 The guard blocked 13 of the 121 replies and showed the plain facts instead.
+Then I ran it with Gemini 3.1 Flash-Lite as two Batch jobs, one per turn.
+It took 268 seconds and cost USD 0.0413 for 242 calls (209,313 input and 20,204 output tokens).
+Gemini called the tool for all 121 questions, the checker gave 20/20, and the output is byte-identical to plain `run.py`.
+The guard blocked 10 of the 121 replies.
 
 Which records did you have to read again after a change?
 On a cold re-run, every file is hashed per partition from its raw bytes.
