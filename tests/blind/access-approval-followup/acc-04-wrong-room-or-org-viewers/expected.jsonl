@@ -1,0 +1,5 @@
+{"q": "xaf9e8922629c", "agreement": {"source": "x3651da81873c", "riders": ["xed7bfd5786ce"], "lot": "KR-7Q", "desk": "bookings@zenith-coaches.example", "cutoff": "2026-12-14T17:00+05:30", "original": 3600000, "current": 3840000}, "price": {"quote": "xd02e046c774b", "letter": "x6d8b1f14c4f2", "annual": 4032000, "increase": 192000, "bps": 500, "year_one": 4132000}, "approval": {"instruction": null, "paused": false, "policy": "x384386ed5fbc", "vp": null, "finance": null, "over_limit": false, "cleared": false}, "followup": {"owner": "x65b0db275022", "handoff": null, "due": "2026-12-14T15:30+05:30", "state": "open", "receipt": null}, "next": {"action": "request_hold", "reminder": "create", "ring": "2026-12-14T15:15+05:30", "ledger": null}}
+{"q": "xa125c2ac098d", "agreement": null, "price": null, "approval": null, "followup": null, "next": null}
+{"q": "x67642e6be295", "agreement": null, "price": null, "approval": null, "followup": null, "next": null}
+{"q": "xc1b3302242e8", "agreement": null, "price": null, "approval": null, "followup": null, "next": null}
+{"q": "xfba23621734f", "agreement": null, "price": null, "approval": null, "followup": null, "next": null}
