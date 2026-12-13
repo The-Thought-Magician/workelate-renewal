@@ -16,8 +16,9 @@ import time
 from collections import OrderedDict
 from urllib.parse import parse_qs
 
-from renewal import guard, llm, tools
+from renewal import facts, guard, llm, tools
 from renewal.engine import GROUPS
+from renewal.fmt import clock_of
 from renewal.live import EVENT_TABLES, apply_event, open_state
 from renewal.load import stamp
 
@@ -170,7 +171,8 @@ class App:
         history = [q for q in session.get('questions', []) if isinstance(q, str)][-SESSION_QUESTIONS:]
         text, used_model, reasons = None, False, []
         if ctx.allowed and self.model_on():
-            parts = {'clock': ctx.at, 'answer': results, 'user': message, 'history': [q[:300] for q in history]}
+            parts = {'clock': ctx.at, 'now': clock_of(ctx.at), 'facts': facts.lines(facts.build(results)), 'user': message,
+                     'history': [q[:300] for q in history]}
             try:
                 draft, _usage = llm.explain(parts)
                 text, used_model, reasons = guard.guard(draft, results, message)

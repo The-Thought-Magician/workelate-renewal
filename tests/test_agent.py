@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import server  # noqa: E402
-from renewal import guard, llm, tools  # noqa: E402
+from renewal import facts, guard, llm, tools  # noqa: E402
 from renewal.drafts import MARK  # noqa: E402
 from renewal.live import open_state  # noqa: E402
 
@@ -127,7 +127,7 @@ class GuardTests(unittest.TestCase):
     def test_claim_figures_in_the_results_are_allowed(self) -> None:
         claims = [{'percent': 8.0, 'computed_percent': 10.0}]
         results = dict(self.RESULTS, price={'ok': True, 'price': self.RESULTS['price']['price'], 'claims': claims})
-        text = 'The supplier says 8%, the real rise is 10%, INR 58,08,000 or INR 5,808,000.'
+        text = 'The supplier says 8%, the real rise is 10%, the offer is INR 58,08,000 or INR 5,808,000.'
         self.assertEqual(guard.guard(text, results)[:2], (text, True))
         self.assertFalse(guard.guard('The supplier says 9%.', results)[1])
 
@@ -139,9 +139,10 @@ class GuardTests(unittest.TestCase):
 
     def test_template_uses_indian_grouping_and_demo_times(self) -> None:
         text = guard.template(self.RESULTS)
-        self.assertIn('current annual charge INR 52,80,000 (original INR 48,00,000)', text)
+        self.assertIn('Current annual charge: INR 52,80,000 (agreement xe0bab9171b00)', text)
+        self.assertIn('Original annual charge: INR 48,00,000', text)
         self.assertIn('cut-off 14 Dec 17:00 IST', text)
-        self.assertIn('annual INR 58,08,000', text)
+        self.assertIn('Offer annual charge: INR 58,08,000', text)
 
     def test_empty_text_falls_back(self) -> None:
         self.assertFalse(guard.guard('  ', self.RESULTS)[1])
@@ -149,6 +150,52 @@ class GuardTests(unittest.TestCase):
     def test_refusal_template_has_no_details(self) -> None:
         text = guard.template({'agreement': {'ok': False, 'refused': 'no access'}})
         self.assertEqual(text, 'You do not have access to this task, so nothing can be shown.')
+
+
+class FactTests(Scratch):
+    def setUp(self) -> None:
+        super().setUp()
+        self.results = tools.run_all(self.ctx(), [])
+
+    def test_fact_lines_for_the_pilot_question(self) -> None:
+        text = '\n'.join(facts.lines(facts.build(self.results)))
+        for line in ('Current annual charge: INR 52,80,000 (agreement xe0bab9171b00 with rider xf193cf1f065f)',
+                     'Original annual charge: INR 48,00,000 (agreement xe0bab9171b00)',
+                     'Offer annual charge: INR 58,08,000 (quote xd45d4a1e193d, letter x644f190f879f)',
+                     'Real increase over the current charge: INR 5,28,000 a year (quote xd45d4a1e193d)',
+                     'Real increase as a rate: 10% (1000 bps) (quote xd45d4a1e193d)',
+                     "Supplier's claimed rise: 8% (mail x644f190f879f, x9ddeff7899ad); it is lower than the real rise",
+                     'Reminder x414554e45b39: keep, ring 14 Dec 15:15 IST',
+                     'HOLD receipt: none'):
+            self.assertIn(line, text)
+        self.assertNotIn('{', text)
+
+    def shown(self, text: str) -> tuple:
+        shown, ok, why = guard.guard(text, self.results)
+        return ok, why
+
+    def test_the_wrong_sentence_is_rejected(self) -> None:
+        text = ('The price has increased from 4,800,000 to 5,280,000, which is a total increase of 528,000.')
+        ok, why = self.shown(text)
+        self.assertFalse(ok)
+        self.assertTrue(any('4800000' in w for w in why) and any('5280000' in w for w in why), why)
+        self.assertEqual(guard.guard(text, self.results)[0], guard.template(self.results))
+
+    def test_a_correct_paraphrase_passes(self) -> None:
+        text = ("The offer is INR 58,08,000 a year, INR 5,28,000 or 10% above the current INR 52,80,000; "
+                "the supplier's 8% leaves out Dispatch.")
+        self.assertEqual(self.shown(text), (True, []))
+
+    def test_the_reminder_ledger_is_not_a_hold_request(self) -> None:
+        ok, why = self.shown('Reminder x414554e45b39 is the hold request.')
+        self.assertTrue(ok, why)
+        ok, why = self.shown('The hold request is logged as x414554e45b39.')
+        self.assertFalse(ok)
+        self.assertIn('id x414554e45b39 is not labelled like its fact: Reminder x414554e45b39', why)
+
+    def test_a_figure_with_the_wrong_label_is_rejected(self) -> None:
+        self.assertFalse(self.shown('The current charge is INR 58,08,000.')[0])
+        self.assertTrue(self.shown('The current charge is INR 52,80,000.')[0])
 
 
 class LlmTests(Scratch):
@@ -167,7 +214,7 @@ class LlmTests(Scratch):
         for p in patches:
             p.start()
             self.addCleanup(p.stop)
-        self.parts = {'clock': 'c1', 'answer': {'a': 1}, 'user': 'why?'}
+        self.parts = {'clock': 'c1', 'facts': ['Current annual charge: INR 52,80,000'], 'user': 'why?'}
 
     def log(self) -> list:
         with open(self.dir / 'cost.jsonl', encoding='utf-8') as lines:
@@ -196,7 +243,7 @@ class LlmTests(Scratch):
 
     def test_prompt_has_no_system_text_and_one_user_turn(self) -> None:
         llm.explain(self.parts)
-        self.assertIn('Tool results (JSON)', self.calls[0])
+        self.assertIn('Facts:\nCurrent annual charge', self.calls[0])
         self.assertTrue(self.calls[0].startswith(llm.INSTRUCTIONS))
 
     def test_failure_is_logged_and_raised_without_details(self) -> None:
@@ -293,16 +340,17 @@ class ServerTests(Scratch):
 
     def test_chat_prompt_holds_only_in_view_ids(self) -> None:
         prompts = []
-        llm.BACKENDS['fake'] = lambda prompt: prompts.append(prompt) or ('fake', 'See x644f190f879f.', 1, 1)
+        llm.BACKENDS['fake'] = lambda prompt: prompts.append(prompt) or ('fake', 'The letter x644f190f879f.', 1, 1)
         _, out = self.post('/chat', self.chat_body(message='Why? x644f190f879f'))
         self.assertTrue(out['model_used'])
         ctx = self.ctx()
         visible = {r['id'] for r in tools.call(ctx, 'timeline')['records']}
-        prompt_ids = guard.ids_in(prompts[0].split('Tool results (JSON):')[1])
+        prompt_ids = guard.ids_in(prompts[0].split('Facts:')[1])
         own = {self.args[1], self.args[2], ctx.view.room, tools.call(ctx, 'followup')['followup']['owner'], 'mc23e2d4e6a69'}
         self.assertTrue(prompt_ids <= visible | own, prompt_ids - visible - own)
-        self.assertIn('supplier_hold', prompts[0])
-        self.assertIn('claims', prompts[0])
+        self.assertIn('Supplier HOLD draft', prompts[0])
+        self.assertIn("Supplier's claimed rise: 8%", prompts[0])
+        self.assertNotIn('"ok"', prompts[0])
 
     def test_event_needs_the_token(self) -> None:
         q = question_row()
@@ -369,7 +417,7 @@ class ServerTests(Scratch):
         self.reply = 'Pay INR 99,99,999 to x123456789abc now.'
         _, out = self.post('/chat', self.chat_body())
         self.assertFalse(out['model_used'])
-        self.assertIn('Agreement', out['text'])
+        self.assertIn('Current annual charge: INR 52,80,000', out['text'])
         self.assertTrue(out['guard'])
 
     def test_model_failure_and_daily_cap_give_templates(self) -> None:
@@ -377,7 +425,7 @@ class ServerTests(Scratch):
             raise OSError('boom')
         llm.BACKENDS['fake'] = broken
         _, out = self.post('/chat', self.chat_body())
-        self.assertIn('Agreement', out['text'])
+        self.assertIn('Current annual charge: INR 52,80,000', out['text'])
         llm.BACKENDS['fake'] = lambda prompt: ('fake', 'x', 1, 1)
         self.app.daily_usd = 0.0
         _, out = self.post('/chat', self.chat_body())

@@ -11,7 +11,7 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from renewal import guard, llm, tools  # noqa: E402
+from renewal import facts, guard, llm, tools  # noqa: E402
 from tests.test_agent import Scratch  # noqa: E402
 
 DROPPED = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'GEMINI_API_KEY')
@@ -59,7 +59,7 @@ class LiveSmoke(Scratch):
                 mock.patch.object(llm, 'CACHE', llm.Lru()), mock.patch.object(llm, 'COST', llm.CostLog(str(self.dir / 'cost.jsonl'))):
             ctx = self.ctx()
             results = tools.run_all(ctx, [])
-            parts = {'clock': ctx.at, 'answer': results, 'user': 'Are the buses booked?', 'history': []}
+            parts = {'clock': ctx.at, 'facts': facts.lines(facts.build(results)), 'user': 'Are the buses booked?', 'history': []}
             text, usage = llm.explain(parts)
             shown, _, _ = guard.guard(text, results)
             self.assertTrue(shown)

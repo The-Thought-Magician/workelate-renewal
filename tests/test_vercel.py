@@ -46,7 +46,7 @@ class Hosted(unittest.TestCase):
         self.addCleanup(self.temp.cleanup)
         for patch in (mock.patch.object(index, '_app', None), mock.patch.object(llm, 'COST', llm.CostLog(os.path.join(self.temp.name, 'cost.jsonl'))),
                       mock.patch.object(llm, 'CACHE', llm.Lru()), mock.patch.dict(os.environ, {'RENEWAL_LLM': 'fake'}),
-                      mock.patch.dict(llm.BACKENDS, {'fake': lambda prompt: ('fake', 'See x644f190f879f.', 1, 1)}),
+                      mock.patch.dict(llm.BACKENDS, {'fake': lambda prompt: ('fake', 'The letter x644f190f879f.', 1, 1)}),
                       mock.patch.object(index.tempfile, 'gettempdir', lambda: self.temp.name)):
             patch.start()
             self.addCleanup(patch.stop)
@@ -95,7 +95,7 @@ class Hosted(unittest.TestCase):
             status, out, _ = call('/chat', 'POST', body, {'X-Renewal-Key': KEY})
         self.assertEqual(status, 200)
         self.assertTrue(out['model_used'])
-        self.assertEqual(out['text'], 'See x644f190f879f.')
+        self.assertEqual(out['text'], 'The letter x644f190f879f.')
 
     def test_hosted_defaults(self) -> None:
         call('/health')
