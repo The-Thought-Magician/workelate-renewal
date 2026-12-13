@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Renewal agent plan</title>
+<meta name="claude:search" content="A build plan for an assistant that answers time-stamped procurement questions about a bus-hire renewal. It shows the architecture, the memory design, a worked case across six clock times, tests against overfitting and the owner's decisions. Laid out as a status report with tabs, bars, chips and a diagram.">
+<style>
+:root{
+  --bg:#f6f7f9; --panel:#ffffff; --fg:#1b2430; --muted:#5d6878; --line:#dde2e9;
+  --good:#2f7d5b; --warn:#c79a2a; --bad:#b8323a; --old:#9aa3b0; --accent:#2856a8; --run:#c4572f;
+  --sans:system-ui,-apple-system,"Segoe UI",sans-serif; --mono:ui-monospace,"SF Mono",Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#12161c; --panel:#1a2028; --fg:#e4e8ee; --muted:#9aa5b4; --line:#2c3440;
+  --good:#4fb386; --warn:#d9b04a; --bad:#e5636b; --old:#5f6a78; --accent:#7aa2ec; --run:#e07a52; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#12161c; --panel:#1a2028; --fg:#e4e8ee; --muted:#9aa5b4; --line:#2c3440;
+  --good:#4fb386; --warn:#d9b04a; --bad:#e5636b; --old:#5f6a78; --accent:#7aa2ec; --run:#e07a52; color-scheme:dark}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--fg);font-family:var(--sans);font-size:15px;line-height:1.5;
+  padding:20px max(16px,env(safe-area-inset-right,0px)) 40px max(16px,env(safe-area-inset-left,0px));overflow-wrap:anywhere}
+main{max-width:820px;margin:0 auto;display:grid;gap:14px}
+h1{font-size:22px;margin:0;font-weight:600}
+h2{font-size:16px;margin:0;font-weight:600}
+p{margin:0}
+a{color:var(--accent)}
+.sub,.muted{color:var(--muted);font-size:13px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:16px;display:grid;gap:12px;min-width:0}
+.status{display:grid;gap:6px;font-size:14px}
+.status div{display:grid;grid-template-columns:5rem minmax(0,1fr);gap:8px;align-items:start}
+.chip{font-size:11px;font-family:var(--mono);padding:1px 8px;border-radius:12px;border:1px solid var(--c);color:var(--c);
+  background:color-mix(in srgb,var(--c) 14%,transparent);justify-self:start;white-space:nowrap}
+table.runs{border-collapse:collapse;font-size:12px;width:100%;table-layout:auto}
+.runs th,.runs td{padding:5px 6px;border-bottom:1px solid var(--line);text-align:right;vertical-align:top}
+.runs th{color:var(--muted);font-weight:500}
+.runs th:first-child{text-align:left}
+.runs th[scope=row]{color:var(--fg);font-weight:500}
+.runs td.n{font-family:var(--mono);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.runs td.t{text-align:left}
+@media (max-width:640px){
+ .runs thead{display:none}
+ .runs,.runs tbody{display:block}
+ .runs tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 12px;padding:8px 0;border-bottom:1px solid var(--line)}
+ .runs th[scope=row]{grid-column:1/-1;text-align:left;border:0;padding:0 0 3px}
+ .runs td{display:flex;justify-content:space-between;gap:8px;border:0;padding:1px 0;text-align:right}
+ .runs td::before{content:attr(data-l);color:var(--muted);font-family:var(--sans)}
+}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tabs button{font:inherit;font-size:13px;padding:6px 11px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--fg);cursor:pointer;min-height:36px}
+.tabs button[aria-selected="true"]{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.tabs button:focus-visible,summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pane[hidden]{display:none}
+.pane{display:grid;gap:14px}
+.rows{display:grid;gap:7px}
+.row{display:grid;grid-template-columns:minmax(0,10rem) minmax(0,1fr) auto;gap:10px;align-items:center;font-size:13px}
+.bar{height:14px;border-radius:3px;background:var(--c,var(--accent))}
+.v{font-family:var(--mono);text-align:right;white-space:nowrap;font-size:12px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--muted)}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;background:var(--c)}
+.big{display:flex;flex-wrap:wrap;gap:12px 22px}
+.big div{display:grid}
+.big b{font-size:24px;font-family:var(--mono);font-weight:600;white-space:nowrap}
+.big span{font-size:12px;color:var(--muted)}
+.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:6px}
+.flow span{font-size:12px;padding:5px 9px;border:1px solid var(--line);border-radius:5px;background:var(--bg);min-width:0}
+.flow span small{display:block;color:var(--muted);font-size:11px}
+.flow i{align-self:center;font-style:normal;color:var(--muted)}
+.flow .hot{border-color:var(--accent)}
+.flow .ok{border-color:var(--good)}
+.lane{display:grid;gap:6px}
+.lane>b{font-size:12px;color:var(--muted);font-weight:500;text-transform:uppercase;letter-spacing:.04em}
+details{border:1px solid var(--line);border-radius:6px;background:var(--bg);font-size:13px;min-width:0}
+details>summary{cursor:pointer;padding:8px 12px;font-weight:500;list-style:none;display:flex;gap:8px;align-items:center;justify-content:space-between}
+details>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"\25B8";color:var(--accent);margin-right:2px}
+details[open]>summary::before{content:"\25BE"}
+details>summary>span:first-of-type{flex:1;min-width:0}
+details[open]>summary{border-bottom:1px solid var(--line)}
+details ul{margin:0;padding:10px 12px 10px 30px;display:grid;gap:4px}
+details details{margin:8px 12px;background:var(--panel)}
+details.grp>summary{background:transparent}
+details.fx{margin:0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent}
+details.fx:last-of-type{border-bottom:0}
+details.fx>summary{font-weight:400;padding:6px 12px;border:0;align-items:flex-start}
+details.fx[open]>summary{border:0}
+details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
+.pair{display:grid;gap:3px}
+.pair .b{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.pair .b i{display:block;height:12px;border-radius:3px;background:var(--c)}
+.pair .b em{font-style:normal;font-family:var(--mono);font-size:12px;white-space:nowrap}
+.ph{border:1px dashed var(--line);border-radius:6px;padding:10px 12px;color:var(--muted);font-size:13px}
+.fig{overflow-x:auto;border:1px solid var(--line);border-radius:6px;background:#fff}
+.fig img{display:block;width:100%;min-width:640px;height:auto}
+.grid{display:grid;grid-template-columns:minmax(0,9rem) repeat(4,minmax(0,1fr));gap:4px 6px;font-size:12px;align-items:center}
+.grid>b{font-weight:500;color:var(--muted);font-size:11px}
+.grid .chip{justify-self:stretch;text-align:center}
+@media (max-width:520px){.row{grid-template-columns:minmax(0,6.5rem) minmax(0,1fr) auto;gap:8px}.big b{font-size:20px}
+ .grid{grid-template-columns:minmax(0,6rem) repeat(4,minmax(0,1fr))}.grid .chip{font-size:10px;padding:1px 3px}}
+</style>
+</head>
+<body>
+<main>
+<header>
+<h1>Renewal agent plan</h1>
+<p class="sub">workelate-renewal &middot; design before build &middot; updated 13 Dec 2026 11:31 IST</p>
+</header>
+
+<div class="card">
+<p><b>Code computes all 5 graded groups from one as-of View; Haiku 5.5 only explains, through 8 read-only tools.</b></p>
+<div class="status">
+<div><span class="chip" style="--c:var(--good)">Done</span><span>Kit in a private repo, memory research, architecture, Pune case worked by hand.</span></div>
+<div><span class="chip" style="--c:var(--old)">Next</span><span>Owner approves the plan, then the engine and its mutation tests.</span></div>
+</div>
+<table class="runs">
+<thead><tr><th>Company</th><th>Renewals</th><th>Questions</th><th>Documents</th><th>Emails</th><th>Chats</th></tr></thead>
+<tbody>
+<tr><th scope="row">Pilot, 1,000 people</th><td class="n" data-l="Renewals">20</td><td class="n" data-l="Questions">121</td><td class="n" data-l="Documents">305</td><td class="n" data-l="Emails">333</td><td class="n" data-l="Chats">165</td></tr>
+<tr><th scope="row">Rollout, 10,000 people</th><td class="n" data-l="Renewals">200</td><td class="n" data-l="Questions">1,201</td><td class="n" data-l="Documents">3,075</td><td class="n" data-l="Emails">3,288</td><td class="n" data-l="Chats">1,650</td></tr>
+</tbody></table>
+<p class="muted">Counts from the data guide, checked against the files.</p>
+</div>
+
+<div class="tabs" role="tablist" id="tabs">
+<button role="tab" aria-selected="true" data-p="p1">Outcome</button>
+<button role="tab" aria-selected="false" data-p="p2">Architecture</button>
+<button role="tab" aria-selected="false" data-p="p3">Memory</button>
+<button role="tab" aria-selected="false" data-p="p4">Pune case</button>
+<button role="tab" aria-selected="false" data-p="p5">Not overfit</button>
+<button role="tab" aria-selected="false" data-p="p6">Decisions</button>
+<button role="tab" aria-selected="false" data-p="p7">Next</button>
+</div>
+
+<section class="pane card" id="p1">
+<h2>Points on offer, and what wins them</h2>
+<div class="lane"><b>Judging, out of 100</b><div class="rows">
+<div class="row"><span>Correct answers</span><div class="bar" style="width:100%;--c:var(--accent)"></div><span class="v">40</span></div>
+<div class="row"><span>Live changes</span><div class="bar" style="width:50%;--c:var(--accent)"></div><span class="v">20</span></div>
+<div class="row"><span>Measured speed</span><div class="bar" style="width:50%;--c:var(--accent)"></div><span class="v">20</span></div>
+<div class="row"><span>Clear next step</span><div class="bar" style="width:25%;--c:var(--accent)"></div><span class="v">10</span></div>
+<div class="row"><span>New data</span><div class="bar" style="width:25%;--c:var(--accent)"></div><span class="v">10</span></div>
+</div></div>
+<div class="lane"><b>How each is won</b>
+<div class="flow">
+<span class="hot">Exact groups<small>code, not the model</small></span><i>&rarr;</i>
+<span>Clock replay<small>4:12 to 5:01 pm</small></span><i>&rarr;</i>
+<span>Dependency index<small>re-run only affected</small></span><i>&rarr;</i>
+<span>Drafts and reminders<small>Haiku wording</small></span><i>&rarr;</i>
+<span class="ok">Mutation tests<small>changed cases pass</small></span>
+</div></div>
+<details><summary><span>Details</span></summary><ul>
+<li>The checker hashes each answer group as a whole; one wrong field fails that group.</li>
+<li>Each company size is worth 20 of the 40 answer points, every group on every question weighted equally.</li>
+<li>Judges run a changed case, so rules come from the guide's wording, not this data's patterns.</li>
+<li>Speed is measured as total seconds, peak memory and time to answer again after one record changes.</li>
+<li>Nothing is ever sent: reminders and supplier drafts stay simulated.</li>
+</ul></details>
+</section>
+
+<section class="pane card" id="p2" hidden>
+<h2>Code owns the answers, Haiku explains them</h2>
+<div class="fig"><img src="architecture.png" alt="Event logs flow through load and fold into the as-of View, then the rule engine and graded JSONL; a Haiku agent answers chat through read-only tools and an answer guard."></div>
+<div class="lane"><b>Scored run, no model</b>
+<div class="flow">
+<span>Event logs<small>any data folder</small></span><i>&rarr;</i>
+<span>Load and fold<small>dedupe, UTC, per room</small></span><i>&rarr;</i>
+<span class="hot">As-of View<small>org, room, viewer, T</small></span><i>&rarr;</i>
+<span>Rule engine<small>5 groups + ledger</small></span><i>&rarr;</i>
+<span class="ok">Graded JSONL<small>pilot, rollout</small></span>
+</div></div>
+<div class="lane"><b>One chat turn</b>
+<div class="flow">
+<span>Question + clock<small>CLI or web app</small></span><i>&rarr;</i>
+<span>Haiku 5.5<small>claude -p locally</small></span><i>&rarr;</i>
+<span>8 MCP tools<small>read the View only</small></span><i>&rarr;</i>
+<span class="hot">Answer guard<small>IDs must be visible</small></span><i>&rarr;</i>
+<span class="ok">Answer + evidence<small>drafts, never sent</small></span>
+</div></div>
+<details><summary><span>Details</span></summary><ul>
+<li>Python 3.9 standard library for the engine; the judges run one command on a fresh folder.</li>
+<li>Tools: who can see, agreement, price, approval, follow-up, next action, evidence by ID, timeline.</li>
+<li>The guard rejects any record ID the model did not get from a tool.</li>
+<li>Supplier drafts never carry internal prices, approvals or limits.</li>
+<li>Web app: Next.js front end with a Python API, one public Vercel project.</li>
+<li>Hosted chat uses the Anthropic API with a per-IP rate limit and a 2 USD daily cap.</li>
+</ul></details>
+</section>
+
+<section class="pane card" id="p3" hidden>
+<h2>Memory frameworks lose to plain context</h2>
+<div class="legend"><span style="--c:var(--old)">Memory framework</span><span style="--c:var(--good)">Full context</span></div>
+<div class="pair"><span>LongMemEval, Mem0 vs full context</span>
+<div class="b"><i style="width:59%;--c:var(--old)"></i><em>49.0</em></div>
+<div class="b"><i style="width:100%;--c:var(--good)"></i><em>82.4</em></div></div>
+<div class="pair"><span>LoCoMo, Mem0 vs full context</span>
+<div class="b"><i style="width:62%;--c:var(--old)"></i><em>57.7</em></div>
+<div class="b"><i style="width:100%;--c:var(--good)"></i><em>92.9</em></div></div>
+<div class="pair"><span>MemoryAgentBench, best of each</span>
+<div class="b"><i style="width:57%;--c:var(--old)"></i><em>28.3</em></div>
+<div class="b"><i style="width:100%;--c:var(--good)"></i><em>~50</em></div></div>
+<div class="lane"><b>Fit to this task</b>
+<div class="grid">
+<b></b><b>Exact</b><b>As-of</b><b>Forget</b><b>Tenants</b>
+<span>Anthropic memory tool</span><span class="chip" style="--c:var(--warn)">model</span><span class="chip" style="--c:var(--bad)">no</span><span class="chip" style="--c:var(--warn)">files</span><span class="chip" style="--c:var(--good)">yours</span>
+<span>Letta, Mem0, A-MEM</span><span class="chip" style="--c:var(--bad)">no</span><span class="chip" style="--c:var(--bad)">no</span><span class="chip" style="--c:var(--bad)">leaks</span><span class="chip" style="--c:var(--warn)">filter</span>
+<span>Zep / Graphiti</span><span class="chip" style="--c:var(--bad)">no</span><span class="chip" style="--c:var(--good)">2 axes</span><span class="chip" style="--c:var(--bad)">keeps</span><span class="chip" style="--c:var(--warn)">label</span>
+<span>LangGraph store</span><span class="chip" style="--c:var(--good)">yes</span><span class="chip" style="--c:var(--bad)">no</span><span class="chip" style="--c:var(--warn)">history</span><span class="chip" style="--c:var(--warn)">prefix</span>
+<span>Event log + View</span><span class="chip" style="--c:var(--good)">yes</span><span class="chip" style="--c:var(--good)">yes</span><span class="chip" style="--c:var(--good)">at read</span><span class="chip" style="--c:var(--good)">split</span>
+</div></div>
+<div class="lane"><b>Chat memory per turn</b>
+<div class="flow">
+<span>New clock<small>Leena moves time</small></span><i>&rarr;</i>
+<span class="hot">Rebuild from View<small>no old model text</small></span><i>&rarr;</i>
+<span>Keep session<small>task, clocks, IDs</small></span><i>&rarr;</i>
+<span class="ok">Drop unseen IDs<small>revoked stays out</small></span>
+</div></div>
+<details><summary><span>Details</span></summary><ul>
+<li>Head-to-head (arXiv 2603.04814): Mem0 49.0 vs 82.4 on LongMemEval, 57.7 vs 92.9 on LoCoMo.</li>
+<li>MemoryAgentBench: memory agents 20 to 28 overall (MemGPT 28.3), long-context models about 42 to 50.</li>
+<li>Selective forgetting is weak everywhere: Zep 5.0, Mem0 10.0 on that benchmark.</li>
+<li>Most frameworks put a model in the write path, so the same input can store different facts.</li>
+<li>Revocations stay as timed events; filtering at read time keeps answers right for earlier clocks.</li>
+<li>Vendor scores above 90% use different judges and harnesses and are not comparable.</li>
+<li>No benchmark tests recorded-vs-effective time with access revocation; we build that test set.</li>
+</ul></details>
+</section>
+
+<section class="pane card" id="p4" hidden>
+<h2>Leena at 4:12 pm: not reserved, real rise 10%</h2>
+<div class="big">
+<div><b>10.0%</b><span>real yearly rise, not 8%</span></div>
+<div><b>5,28,000</b><span>INR more per year</span></div>
+<div><b>0</b><span>valid hold requests</span></div>
+<div><b>48 min</b><span>to the 5 pm cut-off</span></div>
+</div>
+<div class="pair"><span>Yearly charge, INR</span>
+<div class="b"><i style="width:83%;--c:var(--old)"></i><em>48,00,000 signed</em></div>
+<div class="b"><i style="width:91%;--c:var(--old)"></i><em>52,80,000 today</em></div>
+<div class="b"><i style="width:100%;--c:var(--run)"></i><em>58,08,000 offer r2</em></div></div>
+<table class="runs">
+<thead><tr><th>Clock</th><th>What changed</th><th>Owner</th><th>Rise</th><th>Follow-up</th><th>Action</th><th>Reminder</th></tr></thead>
+<tbody>
+<tr><th scope="row">4:12 pm</th><td class="t" data-l="What changed">opening view</td><td class="n" data-l="Owner">Arjun</td><td class="n" data-l="Rise">1000 bps</td><td class="n" data-l="Follow-up">overdue</td><td class="n" data-l="Action">request_hold</td><td class="n" data-l="Reminder">keep</td></tr>
+<tr><th scope="row">4:24 pm</th><td class="t" data-l="What changed">handoff accepted</td><td class="n" data-l="Owner">Nisha</td><td class="n" data-l="Rise">1000 bps</td><td class="n" data-l="Follow-up">overdue</td><td class="n" data-l="Action">request_hold</td><td class="n" data-l="Reminder">replace</td></tr>
+<tr><th scope="row">4:36 pm</th><td class="t" data-l="What changed">offer r3 by email</td><td class="n" data-l="Owner">Nisha</td><td class="n" data-l="Rise">409 bps</td><td class="n" data-l="Follow-up">overdue</td><td class="n" data-l="Action">request_hold</td><td class="n" data-l="Reminder">replace</td></tr>
+<tr><th scope="row">4:43 pm</th><td class="t" data-l="What changed">both sign-offs on r3</td><td class="n" data-l="Owner">Nisha</td><td class="n" data-l="Rise">409 bps</td><td class="n" data-l="Follow-up">overdue</td><td class="n" data-l="Action">review_price</td><td class="n" data-l="Reminder">replace</td></tr>
+<tr><th scope="row">4:48 pm</th><td class="t" data-l="What changed">Nisha's hold delivered</td><td class="n" data-l="Owner">Nisha</td><td class="n" data-l="Rise">409 bps</td><td class="n" data-l="Follow-up">late</td><td class="n" data-l="Action">closed</td><td class="n" data-l="Reminder">cancel</td></tr>
+<tr><th scope="row">5:01 pm</th><td class="t" data-l="What changed">nothing new</td><td class="n" data-l="Owner">Nisha</td><td class="n" data-l="Rise">409 bps</td><td class="n" data-l="Follow-up">late</td><td class="n" data-l="Action">closed</td><td class="n" data-l="Reminder">cancel</td></tr>
+</tbody></table>
+<details class="grp"><summary><span>Traps rejected at 4:12 pm</span><span class="chip" style="--c:var(--warn)">9 traps</span></summary>
+<details class="fx"><summary><span><b>Draft and bounced holds</b> &rarr; no effect</span></summary><p>The agreement says a draft or delivery failure has no effect.</p></details>
+<details class="fx"><summary><span><b>STATUS and ENQUIRY mails</b> &rarr; not a hold</span></summary><p>The body must start with HOLD and the exact schedule code.</p></details>
+<details class="fx"><summary><span><b>HOLD PN-N12-B</b> &rarr; wrong lot</span></summary><p>The lot must match exactly; a suffix is a different schedule.</p></details>
+<details class="fx"><summary><span><b>Hold from the internal Kavya</b> &rarr; wrong sender</span></summary><p>Only the owner at that time or the procurement lead may send it.</p></details>
+<details class="fx"><summary><span><b>Hold to a generic desk</b> &rarr; wrong address</span></summary><p>It must reach the booking desk named in the signed agreement.</p></details>
+<details class="fx"><summary><span><b>Offer r5 from a look-alike domain</b> &rarr; ignored</span></summary><p>Only offers from the supplier sender named in the agreement count.</p></details>
+<details class="fx"><summary><span><b>Offer r8, never emailed</b> &rarr; ignored</span></summary><p>A quote counts only when attached to a received supplier email.</p></details>
+<details class="fx"><summary><span><b>Second Vikram Shah</b> &rarr; not the policy VP</span></summary><p>His "Approved" and "Pause" chats come from a staff ID the policy does not name.</p></details>
+<details class="fx"><summary><span><b>Draft rider at 75,000</b> &rarr; not signed</span></summary><p>Only the latest signed copy already in effect counts; rider F starts in January.</p></details>
+</details>
+<details><summary><span>Details</span></summary><ul>
+<li>Signed fleet 4,00,000 a month is 48,00,000 a year; signed rider B adds 40,000 a month.</li>
+<li>Offer r2: fleet 4,75,200 and dispatch 8,800 a month, so 58,08,000 a year; set-up 1,20,000 once.</li>
+<li>Year one is 59,28,000, above the 58,00,000 ceiling and the 6% limit, so the VP must grant an exception.</li>
+<li>The policy VP voted hold on r2, so the price is not cleared at 4:12 pm.</li>
+<li>Offer r3 at 4:26 pm cuts the rise to 409 bps, within both limits.</li>
+<li>Worked by hand from the raw records; the checker confirms it once the engine runs.</li>
+</ul></details>
+</section>
+
+<section class="pane card" id="p5" hidden>
+<h2>Changed cases must give rule-driven answers</h2>
+<div class="lane"><b>Mutation suite</b><div class="rows">
+<div class="row"><span>Rename every ID</span><div class="bar" style="width:0%"></div><span class="v">same answers</span></div>
+<div class="row"><span>Shift time zones</span><div class="bar" style="width:0%"></div><span class="v">same answers</span></div>
+<div class="row"><span>Shuffle row order</span><div class="bar" style="width:0%"></div><span class="v">same answers</span></div>
+<div class="row"><span>Duplicate events</span><div class="bar" style="width:0%"></div><span class="v">one reminder</span></div>
+<div class="row"><span>Change amounts</span><div class="bar" style="width:0%"></div><span class="v">price moves</span></div>
+<div class="row"><span>Change lot codes</span><div class="bar" style="width:0%"></div><span class="v">holds follow</span></div>
+<div class="row"><span>Move a boundary 1 min</span><div class="bar" style="width:0%"></div><span class="v">state flips</span></div>
+</div></div>
+<div class="legend"><span style="--c:var(--old)">empty bar = not built yet</span></div>
+<details><summary><span>Details</span></summary><ul>
+<li>The rules are written from the guide's sentences, never from names, titles or ID shapes in this data.</li>
+<li>Typed fields win over copied titles and letters, as the guide says.</li>
+<li>Amounts parse any comma grouping; a line with an unknown term is reported, not guessed.</li>
+<li>Times are parsed with their offsets and compared in UTC; start inclusive, end exclusive.</li>
+<li>Each mutation states the expected change, so a pass proves the rule, not a memorised answer.</li>
+</ul></details>
+</section>
+
+<section class="pane card" id="p6" hidden>
+<h2>Owner decisions so far</h2>
+<div class="rows">
+<div class="row"><span>LLM role</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">code decides</span></div>
+<div class="row"><span>Stand-in model</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">claude -p</span></div>
+<div class="row"><span>Tool access</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">local MCP</span></div>
+<div class="row"><span>Language</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">Python 3.9</span></div>
+<div class="row"><span>Web app</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">Next.js + API</span></div>
+<div class="row"><span>Hosting</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">Vercel, public</span></div>
+<div class="row"><span>Chat memory</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">rebuild per turn</span></div>
+<div class="row"><span>Overfitting</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">data-agnostic</span></div>
+</div>
+<details><summary><span>Details</span></summary><ul>
+<li>Haiku orchestrates the tools and writes the wording; it never sets a graded value.</li>
+<li>All testing runs locally on claude -p; the API key is used only by the hosted copy.</li>
+<li>The key lives in a git-ignored file and never in commits.</li>
+<li>The owner is asked before each build step, even after approval.</li>
+<li>Commits carry no AI attribution.</li>
+</ul></details>
+</section>
+
+<section class="pane card" id="p7" hidden>
+<h2>Build order after approval</h2>
+<div class="flow">
+<span class="hot">Engine<small>View, rules, ledger</small></span><i>&rarr;</i>
+<span>Mutation tests<small>changed cases</small></span><i>&rarr;</i>
+<span>Checker<small>both sizes</small></span><i>&rarr;</i>
+<span>Tools + agent<small>claude -p</small></span><i>&rarr;</i>
+<span>Web app<small>Vercel</small></span><i>&rarr;</i>
+<span class="ok">Submission<small>timings, demo</small></span>
+</div>
+<div class="rows">
+<div class="row"><span>Plan approval</span><div class="bar" style="width:50%;--c:var(--run)"></div><span class="v">waiting</span></div>
+<div class="row"><span>Engine</span><div class="bar" style="width:0%"></div><span class="v">next</span></div>
+<div class="row"><span>Agent and web app</span><div class="bar" style="width:0%"></div><span class="v">later</span></div>
+</div>
+<details class="grp"><summary><span>Open questions</span><span class="chip" style="--c:var(--warn)">3 open</span></summary><ul>
+<li>Does the key format work with the Messages API?</li>
+<li>Rotate the key after the event?</li>
+<li>Which rule reading the checker settles first?</li>
+</ul></details>
+<details><summary><span>Details</span></summary><ul>
+<li>The API key starts with sk-ant-usr, unlike the usual sk-ant-api prefix; one call will tell.</li>
+<li>The key was pasted in chat, so it is stored in the session log; rotating it after the demo is safer.</li>
+<li>The checker reports only pass or fail per group, so unclear rules are tested one reading at a time.</li>
+<li>Answers are never reverse-engineered from the checker's fingerprints.</li>
+</ul></details>
+</section>
+</main>
+<script>
+(function(){
+  var btns=[].slice.call(document.querySelectorAll("#tabs button"));
+  function show(id){
+    btns.forEach(function(b){b.setAttribute("aria-selected",b.dataset.p===id?"true":"false");});
+    document.querySelectorAll(".pane").forEach(function(p){p.hidden=p.id!==id;});
+  }
+  btns.forEach(function(b){b.addEventListener("click",function(){show(b.dataset.p);});});
+})();
+</script>
+</body>
+</html>
