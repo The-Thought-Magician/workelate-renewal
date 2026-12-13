@@ -5,6 +5,8 @@ import json
 import os
 import sys
 
+from renewal.fmt import clock_of, inr
+
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from typing import Any, Dict, Iterator, List, Optional, Tuple
@@ -33,21 +35,6 @@ REMINDERS = {
 SECTIONS = {'agreement': 'agreement', 'price': 'price', 'approval': 'approvals', 'followup': 'follow-up', 'next': 'action and reminder'}
 
 
-def inr(amount: Optional[int]) -> str:
-    """INR with Indian digit grouping."""
-    if amount is None:
-        return 'n/a'
-    digits = str(abs(amount))
-    head, tail = digits[:-3], digits[-3:]
-    groups = []
-    while len(head) > 2:
-        groups.insert(0, head[-2:])
-        head = head[:-2]
-    if head:
-        groups.insert(0, head)
-    return 'INR ' + ('-' if amount < 0 else '') + ','.join(groups + [tail])
-
-
 def points(value: float) -> str:
     return '%g%%' % value
 
@@ -72,11 +59,6 @@ def stamp_of(row: Dict[str, Any]) -> str:
     from renewal.drafts import clock
     from renewal.load import format_time
     return clock(format_time(row['at_s']))
-
-
-def clock_of(iso: Optional[str]) -> str:
-    from renewal.drafts import clock
-    return clock(iso) if iso else 'n/a'
 
 
 def reserved_lines(out: Dict[str, Any], v: Any, store: Any) -> List[str]:

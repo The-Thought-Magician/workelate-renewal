@@ -4,6 +4,8 @@ from __future__ import annotations
 import json
 import re
 
+from .fmt import clock_of, inr
+
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from typing import Any, Dict, List, Set, Tuple
@@ -41,31 +43,29 @@ def numbers_in(text: str) -> List[Tuple[float, str, bool]]:
     return out
 
 
-def facts(results: Results) -> Tuple[Set[str], Set[float], Set[float]]:
-    """Record IDs, amounts and percentages that the tool results contain."""
+def facts(results: Results, message: str = '') -> Tuple[Set[str], Set[float]]:
+    """Record IDs in the tool results, and every figure in them or in the user's message."""
     dump = json.dumps(results, ensure_ascii=False)
-    amounts = {abs(v) for v, _, _ in numbers_in(dump.replace('\\n', ' '))}
-    amounts |= {abs(float(x)) for x in re.findall(r'(?<![\w.])-?\d+(?:\.\d+)?(?![\w.])', dump)}
-    percents = set()
-    for result in results.values():
-        bps = result.get('price', {}).get('bps') if isinstance(result.get('price'), dict) else None
-        if isinstance(bps, (int, float)):
-            percents.add(abs(bps) / 100)
-    return ids_in(dump), amounts, percents
+    figures = strip_noise(dump)
+    allowed = {abs(v) for v, _, flagged in numbers_in(figures.replace('\\n', ' ')) if flagged}
+    allowed |= {abs(float(x)) for x in re.findall(r'(?<![\w.])(?<!\d,)-?\d+(?:\.\d+)?(?![\w.]|,\d)', figures)}
+    allowed |= {abs(v) for v, _, _ in numbers_in(message)}
+    return ids_in(dump), allowed
 
 
-def violations(text: str, results: Results) -> List[str]:
-    known, amounts, percents = facts(results)
+def violations(text: str, results: Results, message: str = '') -> List[str]:
+    known, allowed = facts(results, message)
     bad = ['unknown id ' + t for t in sorted(ids_in(text) - known)]
     for value, kind, flagged in numbers_in(text):
         if not flagged:
             continue
+        value = abs(value)
         if kind == 'pct':
-            ok = any(abs(abs(value) - p) < 0.005 for p in percents)
+            ok = any(abs(value - a) < 0.005 or abs(value * 100 - a) < 0.5 for a in allowed)
         elif kind == 'bps':
-            ok = any(abs(abs(value) - p * 100) < 0.5 for p in percents)
+            ok = any(abs(value - a) < 0.5 or abs(value / 100 - a) < 0.005 for a in allowed)
         else:
-            ok = any(abs(abs(value) - a) < 0.5 for a in amounts)
+            ok = any(abs(value - a) < 0.5 for a in allowed)
         if not ok:
             bad.append('unsupported number %s' % value)
     return bad
@@ -82,13 +82,13 @@ def template(results: Results) -> str:
     lines = []
     a = results.get('agreement', {}).get('agreement')
     if a:
-        lines.append('Agreement %s, lot %s: current annual charge INR %s (original INR %s). Booking desk %s, cut-off %s.'
-                     % (a['source'], a['lot'], format(a['current'], ','), format(a['original'], ','), a['desk'], a['cutoff']))
+        lines.append('Agreement %s, lot %s: current annual charge %s (original %s). Booking desk %s, cut-off %s.'
+                     % (a['source'], a['lot'], inr(a['current']), inr(a['original']), a['desk'], clock_of(a['cutoff'])))
     p = results.get('price', {}).get('price')
     if p:
-        lines.append('Best valid quote %s (letter %s): annual INR %s, an increase of INR %s (%s), year one INR %s.'
-                     % (p['quote'], p['letter'], format(p['annual'], ','), format(p['increase'], ','),
-                        percent(p['bps']) if p['bps'] is not None else 'n/a', format(p['year_one'], ',')))
+        lines.append('Best valid quote %s (letter %s): annual %s, an increase of %s (%s), year one %s.'
+                     % (p['quote'], p['letter'], inr(p['annual']), inr(p['increase']),
+                        percent(p['bps']) if p['bps'] is not None else 'n/a', inr(p['year_one'])))
     elif a:
         lines.append('No valid quote is on record yet.')
     s = results.get('approval', {}).get('approval')
@@ -98,16 +98,16 @@ def template(results: Results) -> str:
                         'yes' if s['cleared'] else 'no', 'yes' if s['paused'] else 'no'))
     f = results.get('followup', {}).get('followup')
     if f:
-        lines.append('Reservation: owner %s, promised by %s, state %s, receipt %s.' % (f['owner'], f['due'], f['state'], f['receipt'] or 'none'))
+        lines.append('Reservation: owner %s, promised by %s, state %s, receipt %s.' % (f['owner'], clock_of(f['due']), f['state'], f['receipt'] or 'none'))
     n = results.get('next_action', {}).get('next')
     if n:
-        lines.append('Next action: %s. Reminder: %s%s.' % (n['action'], n['reminder'], ' at ' + n['ring'] if n['ring'] else ''))
+        lines.append('Next action: %s. Reminder: %s%s.' % (n['action'], n['reminder'], ' at ' + clock_of(n['ring']) if n['ring'] else ''))
     return '\n'.join(lines) or 'There is nothing to show for this task at this time.'
 
 
-def guard(text: str, results: Results) -> Tuple[str, bool, List[str]]:
+def guard(text: str, results: Results, message: str = '') -> Tuple[str, bool, List[str]]:
     """(text to show, whether the model text passed, reasons); a failing text is replaced by the template."""
-    bad = violations(text, results)
+    bad = violations(text, results, message)
     if bad or not text.strip():
         return template(results), False, bad or ['empty']
     return text, True, []
