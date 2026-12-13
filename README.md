@@ -15,6 +15,7 @@ Tests pass on Python 3.9, 3.12 and 3.14.
 | `demo.py` | Shows one answer, one task replay or one live event as readable text. |
 | `server.py` | The local JSON server: `/answer`, `/chat`, `/record`, `/event`, `/questions` and `/tasks`. |
 | `bench.py` | Fills the timing table on this machine. |
+| `bench_model.py` | An optional comparison: Gemini answers the whole pilot in one Batch API request. Not run yet. |
 | `renewal/` | The agent code: loading and indexing, the rules, evidence, tools, fact lines, the guard and the model call. |
 | `api/` | The Vercel Python function that serves the same routes. |
 | `web/` | The Next.js page that talks to the API. |
@@ -37,6 +38,7 @@ python3 bench.py --runs 5 --sizes 1000 10000
 ```
 
 `run.py` prints one JSON answer per question and needs only the data folder.
+It reads the folder through a byte-offset index, one partition at a time, and `--baseline` runs the unindexed scan with byte-identical output.
 `demo.py` shows one answer or one task replay as readable text; nothing is sent or booked.
 `server.py` is the local JSON server.
 `bench.py` fills the timing table on this machine.

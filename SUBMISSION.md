@@ -19,7 +19,8 @@
   A replayed question is served from a cache and costs nothing.
 - Included outputs are `out/pilot.jsonl` and `out/rollout.jsonl`.
   The checker reports `Correct groups 605/605 | 20.00/20` and `PASS` for 1,000 people, and `Correct groups 6005/6005 | 20.00/20` and `PASS` for 10,000 people.
-- Tests: `python3 -m unittest tests.test_engine tests.test_mutations tests.test_evidence tests.test_agent tests.test_vercel`.
+- Tests: `python3 -m unittest tests.test_engine tests.test_mutations tests.test_evidence tests.test_agent tests.test_live_claude tests.test_vercel tests.test_bench_model`.
+- `bench_model.py` is an optional comparison in which Gemini answers the whole pilot in one Batch API request; it has not been run yet.
 
 ## One decision in plain English
 

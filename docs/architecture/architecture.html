@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Renewal agent: code owns the answers, the model explains them</title>
+  <title>Renewal agent: code computes the graded answers, the model only explains</title>
   <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
@@ -19,11 +19,11 @@
 <body>
   <div class="frame">
     <p class="eyebrow">Architecture · WorkElate Renewal</p>
-    <h1>Renewal agent: code owns the answers, the model explains them</h1>
+    <h1>Renewal agent: code computes the graded answers, the model only explains</h1>
     <div class="diagram-container">
-      <svg viewBox="0 0 1320 660" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-title architecture-desc">
-        <title id="architecture-title">Renewal agent architecture</title>
-        <desc id="architecture-desc">Event logs are indexed by org and room into an as-of View; a rule engine computes the graded JSON. In chat, a Python API runs read-only tools in code, Gemini writes the explanation and an answer guard checks it.</desc>
+      <svg viewBox="0 0 1320 620" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="architecture-title architecture-desc">
+        <title id="architecture-title">Renewal agent: code computes the graded answers, the model only explains</title>
+        <desc id="architecture-desc">The folder is read through a byte-offset index into an as-of View and a rule engine writes the graded file with no model. For chat, read-only tools over the View feed fact lines to Gemini 3.1 Flash-Lite, and an answer guard checks the text. Live events go to an overlay folder, never the input.</desc>
         <defs>
           <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#5b6b7c"/></marker>
           <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#b4530a"/></marker>
@@ -31,128 +31,121 @@
         </defs>
         <rect width="100%" height="100%" fill="#ffffff"/>
   <rect x="20" y="84" width="1280" height="136" rx="8" fill="rgba(27,39,51,0.02)" stroke="rgba(27,39,51,0.10)" stroke-width="0.8"/>
-  <rect x="36" y="88" width="387.2" height="12" rx="2" fill="#ffffff"/>
-  <text x="229.6" y="97" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7.5" letter-spacing="0.14em" fill="#5b6b7c">ENGINE · PYTHON STANDARD LIBRARY · ONE PARTITION AT A TIME</text>
-  <rect x="290" y="364" width="1010" height="136" rx="8" fill="rgba(27,39,51,0.02)" stroke="rgba(27,39,51,0.10)" stroke-width="0.8"/>
-  <rect x="306" y="368" width="188.8" height="12" rx="2" fill="#ffffff"/>
-  <text x="400.4" y="377" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7.5" letter-spacing="0.14em" fill="#5b6b7c">ANSWER PATH · ONE CHAT TURN</text>
+  <rect x="36" y="88" width="323.2" height="12" rx="2" fill="#ffffff"/>
+  <text x="197.6" y="97" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7.5" letter-spacing="0.14em" fill="#5b6b7c">GRADED PATH · NO MODEL · PYTHON STANDARD LIBRARY</text>
+  <rect x="290" y="344" width="1010" height="136" rx="8" fill="rgba(27,39,51,0.02)" stroke="rgba(27,39,51,0.10)" stroke-width="0.8"/>
+  <rect x="864.8" y="348" width="419.2" height="12" rx="2" fill="#ffffff"/>
+  <text x="1074.4" y="357" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7.5" letter-spacing="0.14em" fill="#5b6b7c">EXPLANATION PATH · CHAT ONLY · TEMPLATE DRAFTS, SIMULATION ONLY</text>
   <path d="M250,162 H306" fill="none" stroke="#b4530a" stroke-width="1.6" marker-end="url(#arrow-accent)"/>
   <path d="M520,162 H576" fill="none" stroke="#b4530a" stroke-width="1.6" marker-end="url(#arrow-accent)"/>
-  <path d="M790,162 H1086" fill="none" stroke="#5b6b7c" stroke-width="1.2" marker-end="url(#arrow)"/>
-  <rect x="901.0" y="142" width="74.0" height="14" rx="2" fill="#ffffff"/>
-  <text x="938" y="152.5" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="8.5" letter-spacing="0.06em" fill="#5b6b7c">SCORED RUN</text>
-  <path d="M450,204 V284 Q450,292 458,292 H632 Q640,292 640,300 V396" fill="none" stroke="#5b6b7c" stroke-width="1.2" marker-end="url(#arrow)"/>
-  <rect x="511.1" y="270" width="67.8" height="14" rx="2" fill="#ffffff"/>
-  <text x="545" y="280.5" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="8.5" letter-spacing="0.06em" fill="#5b6b7c">ROWS AT T</text>
-  <path d="M730,204 V396" fill="none" stroke="#5b6b7c" stroke-width="1.2" marker-end="url(#arrow)"/>
-  <rect x="745.4" y="292" width="49.2" height="14" rx="2" fill="#ffffff"/>
-  <text x="770" y="302.5" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="8.5" letter-spacing="0.06em" fill="#5b6b7c">GROUPS</text>
-  <path d="M250,442 H306" fill="none" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
-  <path d="M520,442 H576" fill="none" stroke="#5b6b7c" stroke-width="1.2" marker-end="url(#arrow)"/>
-  <path d="M790,442 H846" fill="none" stroke="#5b6b7c" stroke-width="1.2" marker-end="url(#arrow)"/>
-  <path d="M1060,442 H1086" fill="none" stroke="#5b6b7c" stroke-width="1.2" marker-end="url(#arrow)"/>
-  <path d="M1185,484 V532 Q1185,540 1177,540 H153 Q145,540 145,532 V488" fill="none" stroke="#5b6b7c" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
-  <rect x="564.1" y="548" width="191.8" height="14" rx="2" fill="#ffffff"/>
-  <text x="660" y="558.5" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="8.5" letter-spacing="0.06em" fill="#5b6b7c">ANSWER + EVIDENCE, NEVER SENT</text>
-  <g data-node-id="fold">
+  <path d="M790,162 H846" fill="none" stroke="#b4530a" stroke-width="1.6" marker-end="url(#arrow-accent)"/>
+  <path d="M1060,162 H1086" fill="none" stroke="#b4530a" stroke-width="1.6" marker-end="url(#arrow-accent)"/>
+  <rect x="258.5" y="142" width="43.0" height="14" rx="2" fill="#ffffff"/>
+  <text x="280" y="152.5" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="8.5" letter-spacing="0.06em" fill="#5b6b7c">EVENT</text>
+  <path d="M640,204 V284 Q640,292 632,292 H423 Q415,292 415,300 V376" fill="none" stroke="#5b6b7c" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <rect x="494.1" y="270" width="67.8" height="14" rx="2" fill="#ffffff"/>
+  <text x="528" y="280.5" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="8.5" letter-spacing="0.06em" fill="#5b6b7c">ROWS AT T</text>
+  <path d="M520,422 H576" fill="none" stroke="#5b6b7c" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <path d="M790,422 H846" fill="none" stroke="#5b6b7c" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <path d="M1060,422 H1086" fill="none" stroke="#5b6b7c" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <path d="M1185,464 V504" fill="none" stroke="#5b6b7c" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+  <rect x="1117.0" y="510" width="136.0" height="14" rx="2" fill="#ffffff"/>
+  <text x="1185" y="520.5" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="8.5" letter-spacing="0.06em" fill="#5b6b7c">REPLY, OR FACT LINES</text>
+  <g data-node-id="live">
     <rect x="40" y="120" width="210" height="84" rx="6" fill="#ffffff"/>
-    <rect x="40" y="120" width="210" height="84" rx="6" fill="#ffffff" stroke="#1b2733" stroke-width="1"/>
-    <rect x="48" y="128" width="32" height="12" rx="2" fill="none" stroke="#1b2733" stroke-opacity="0.5" stroke-width="0.8"/>
-    <text x="64.0" y="137" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7" letter-spacing="0.08em" fill="#5b6b7c">LOAD</text>
-    <text x="52" y="160" font-family="'Geist', system-ui, sans-serif" font-weight="600" font-size="14" fill="#1b2733">Load and index</text>
-    <text x="52" y="178" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">byte offsets · disk cache</text>
-    <text x="52" y="192" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">live.py: one event, one room</text>
+    <rect x="40" y="120" width="210" height="84" rx="6" fill="rgba(91,107,124,0.10)" stroke="#5b6b7c" stroke-width="1"/>
+    <rect x="48" y="128" width="32" height="12" rx="2" fill="none" stroke="#5b6b7c" stroke-opacity="0.5" stroke-width="0.8"/>
+    <text x="64.0" y="137" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7" letter-spacing="0.08em" fill="#5b6b7c">LIVE</text>
+    <text x="52" y="160" font-family="'Geist', system-ui, sans-serif" font-weight="600" font-size="14" fill="#1b2733">Live overlay</text>
+    <text x="52" y="178" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">events go to an overlay folder</text>
+    <text x="52" y="192" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">input never modified · dedupe</text>
+  </g>
+  <g data-node-id="index">
+    <rect x="310" y="120" width="210" height="84" rx="6" fill="#ffffff"/>
+    <rect x="310" y="120" width="210" height="84" rx="6" fill="#ffffff" stroke="#1b2733" stroke-width="1"/>
+    <rect x="318" y="128" width="32" height="12" rx="2" fill="none" stroke="#1b2733" stroke-opacity="0.5" stroke-width="0.8"/>
+    <text x="334.0" y="137" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7" letter-spacing="0.08em" fill="#5b6b7c">CODE</text>
+    <text x="322" y="160" font-family="'Geist', system-ui, sans-serif" font-weight="600" font-size="14" fill="#1b2733">Byte-offset index</text>
+    <text x="322" y="178" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">one partition at a time</text>
+    <text x="322" y="192" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">reads the folder, no model</text>
   </g>
   <g data-node-id="view">
-    <rect x="310" y="120" width="210" height="84" rx="6" fill="#ffffff"/>
-    <rect x="310" y="120" width="210" height="84" rx="6" fill="#fdf3e7" stroke="#b4530a" stroke-width="1"/>
-    <rect x="318" y="128" width="44" height="12" rx="2" fill="none" stroke="#b4530a" stroke-opacity="0.5" stroke-width="0.8"/>
-    <text x="340.0" y="137" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7" letter-spacing="0.08em" fill="#5b6b7c">MEMORY</text>
-    <text x="322" y="160" font-family="'Geist', system-ui, sans-serif" font-weight="600" font-size="14" fill="#1b2733">As-of View</text>
-    <text x="322" y="178" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">View(org, room, viewer, T)</text>
-    <text x="322" y="192" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">recorded ≤ T · in force at T</text>
-  </g>
-  <g data-node-id="rules">
     <rect x="580" y="120" width="210" height="84" rx="6" fill="#ffffff"/>
     <rect x="580" y="120" width="210" height="84" rx="6" fill="#ffffff" stroke="#1b2733" stroke-width="1"/>
     <rect x="588" y="128" width="32" height="12" rx="2" fill="none" stroke="#1b2733" stroke-opacity="0.5" stroke-width="0.8"/>
     <text x="604.0" y="137" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7" letter-spacing="0.08em" fill="#5b6b7c">CODE</text>
-    <text x="592" y="160" font-family="'Geist', system-ui, sans-serif" font-weight="600" font-size="14" fill="#1b2733">Rule engine</text>
-    <text x="592" y="178" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">5 groups + reminder ledger</text>
-    <text x="592" y="192" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">evidence · claims · drafts</text>
+    <text x="592" y="160" font-family="'Geist', system-ui, sans-serif" font-weight="600" font-size="14" fill="#1b2733">As-of View</text>
+    <text x="592" y="178" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">View(org, room, viewer, T)</text>
+    <text x="592" y="192" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">recorded ≤ T · in force at T</text>
+  </g>
+  <g data-node-id="rules">
+    <rect x="850" y="120" width="210" height="84" rx="6" fill="#ffffff"/>
+    <rect x="850" y="120" width="210" height="84" rx="6" fill="#ffffff" stroke="#1b2733" stroke-width="1"/>
+    <rect x="858" y="128" width="32" height="12" rx="2" fill="none" stroke="#1b2733" stroke-opacity="0.5" stroke-width="0.8"/>
+    <text x="874.0" y="137" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7" letter-spacing="0.08em" fill="#5b6b7c">CODE</text>
+    <text x="862" y="160" font-family="'Geist', system-ui, sans-serif" font-weight="600" font-size="14" fill="#1b2733">Rule engine</text>
+    <text x="862" y="178" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">5 answer groups, in code</text>
+    <text x="862" y="192" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">evidence · claims · drafts</text>
   </g>
   <g data-node-id="jsonl">
     <rect x="1090" y="120" width="190" height="84" rx="6" fill="#ffffff"/>
-    <rect x="1090" y="120" width="190" height="84" rx="6" fill="rgba(27,39,51,0.05)" stroke="#5b6b7c" stroke-width="1"/>
-    <rect x="1098" y="128" width="44" height="12" rx="2" fill="none" stroke="#5b6b7c" stroke-opacity="0.5" stroke-width="0.8"/>
-    <text x="1120.0" y="137" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7" letter-spacing="0.08em" fill="#5b6b7c">OUTPUT</text>
-    <text x="1102" y="160" font-family="'Geist', system-ui, sans-serif" font-weight="600" font-size="14" fill="#1b2733">Graded JSONL</text>
-    <text x="1102" y="178" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">pilot · rollout</text>
-    <text x="1102" y="192" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">check.py 20/20 both sizes</text>
-  </g>
-  <g data-node-id="clients">
-    <rect x="40" y="400" width="210" height="84" rx="6" fill="#ffffff"/>
-    <rect x="40" y="400" width="210" height="84" rx="6" fill="rgba(91,107,124,0.10)" stroke="#5b6b7c" stroke-width="1"/>
-    <rect x="48" y="408" width="38" height="12" rx="2" fill="none" stroke="#5b6b7c" stroke-opacity="0.5" stroke-width="0.8"/>
-    <text x="67.0" y="417" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7" letter-spacing="0.08em" fill="#5b6b7c">USERS</text>
-    <text x="52" y="440" font-family="'Geist', system-ui, sans-serif" font-weight="600" font-size="14" fill="#1b2733">CLI and Next.js view</text>
-    <text x="52" y="458" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">password-protected</text>
-    <text x="52" y="472" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">own Vercel project</text>
-  </g>
-  <g data-node-id="api">
-    <rect x="310" y="400" width="210" height="84" rx="6" fill="#ffffff"/>
-    <rect x="310" y="400" width="210" height="84" rx="6" fill="#ffffff" stroke="#1b2733" stroke-width="1"/>
-    <rect x="318" y="408" width="26" height="12" rx="2" fill="none" stroke="#1b2733" stroke-opacity="0.5" stroke-width="0.8"/>
-    <text x="331.0" y="417" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7" letter-spacing="0.08em" fill="#5b6b7c">API</text>
-    <text x="322" y="440" font-family="'Geist', system-ui, sans-serif" font-weight="600" font-size="14" fill="#1b2733">Python API</text>
-    <text x="322" y="458" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">stdlib server on Vercel</text>
-    <text x="322" y="472" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">/health /answer · /chat secret</text>
+    <rect x="1090" y="120" width="190" height="84" rx="6" fill="#fdf3e7" stroke="#b4530a" stroke-width="1"/>
+    <rect x="1098" y="128" width="44" height="12" rx="2" fill="none" stroke="#b4530a" stroke-opacity="0.5" stroke-width="0.8"/>
+    <text x="1120.0" y="137" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7" letter-spacing="0.08em" fill="#5b6b7c">GRADED</text>
+    <text x="1102" y="160" font-family="'Geist', system-ui, sans-serif" font-weight="600" font-size="14" fill="#1b2733">Answer file</text>
+    <text x="1102" y="178" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">605/605 · 6005/6005</text>
+    <text x="1102" y="192" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">20/20 both sizes · cost 0</text>
   </g>
   <g data-node-id="tools">
-    <rect x="580" y="400" width="210" height="84" rx="6" fill="#ffffff"/>
-    <rect x="580" y="400" width="210" height="84" rx="6" fill="#ffffff" stroke="#1b2733" stroke-width="1"/>
-    <rect x="588" y="408" width="32" height="12" rx="2" fill="none" stroke="#1b2733" stroke-opacity="0.5" stroke-width="0.8"/>
-    <text x="604.0" y="417" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7" letter-spacing="0.08em" fill="#5b6b7c">CODE</text>
-    <text x="592" y="440" font-family="'Geist', system-ui, sans-serif" font-weight="600" font-size="14" fill="#1b2733">Tools run by our code</text>
-    <text x="592" y="458" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">8 read-only tools, no model</text>
-    <text x="592" y="472" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">viewer and clock in, IDs out</text>
+    <rect x="310" y="380" width="210" height="84" rx="6" fill="#ffffff"/>
+    <rect x="310" y="380" width="210" height="84" rx="6" fill="#ffffff" stroke="#1b2733" stroke-width="1"/>
+    <rect x="318" y="388" width="32" height="12" rx="2" fill="none" stroke="#1b2733" stroke-opacity="0.5" stroke-width="0.8"/>
+    <text x="334.0" y="397" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7" letter-spacing="0.08em" fill="#5b6b7c">CODE</text>
+    <text x="322" y="420" font-family="'Geist', system-ui, sans-serif" font-weight="600" font-size="14" fill="#1b2733">Read-only tools</text>
+    <text x="322" y="438" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">over the as-of View</text>
+    <text x="322" y="452" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">viewer and clock in, IDs out</text>
   </g>
-  <g data-node-id="agent">
-    <rect x="850" y="400" width="210" height="84" rx="6" fill="#ffffff"/>
-    <rect x="850" y="400" width="210" height="84" rx="6" fill="#ffffff" stroke="#1b2733" stroke-width="1"/>
-    <rect x="858" y="408" width="26" height="12" rx="2" fill="none" stroke="#1b2733" stroke-opacity="0.5" stroke-width="0.8"/>
-    <text x="871.0" y="417" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7" letter-spacing="0.08em" fill="#5b6b7c">LLM</text>
-    <text x="862" y="440" font-family="'Geist', system-ui, sans-serif" font-weight="600" font-size="14" fill="#1b2733">Gemini explains</text>
-    <text x="862" y="458" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">3.1 Flash-Lite, words only</text>
-    <text x="862" y="472" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">cached · cost log · $0.50 cap</text>
+  <g data-node-id="facts">
+    <rect x="580" y="380" width="210" height="84" rx="6" fill="#ffffff"/>
+    <rect x="580" y="380" width="210" height="84" rx="6" fill="#ffffff" stroke="#1b2733" stroke-width="1"/>
+    <rect x="588" y="388" width="32" height="12" rx="2" fill="none" stroke="#1b2733" stroke-opacity="0.5" stroke-width="0.8"/>
+    <text x="604.0" y="397" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7" letter-spacing="0.08em" fill="#5b6b7c">CODE</text>
+    <text x="592" y="420" font-family="'Geist', system-ui, sans-serif" font-weight="600" font-size="14" fill="#1b2733">Fact lines</text>
+    <text x="592" y="438" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">labelled, reserved first</text>
+    <text x="592" y="452" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">names, approvals, claims</text>
+  </g>
+  <g data-node-id="gemini">
+    <rect x="850" y="380" width="210" height="84" rx="6" fill="#ffffff"/>
+    <rect x="850" y="380" width="210" height="84" rx="6" fill="#ffffff" stroke="#1b2733" stroke-width="1"/>
+    <rect x="858" y="388" width="26" height="12" rx="2" fill="none" stroke="#1b2733" stroke-opacity="0.5" stroke-width="0.8"/>
+    <text x="871.0" y="397" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7" letter-spacing="0.08em" fill="#5b6b7c">LLM</text>
+    <text x="862" y="420" font-family="'Geist', system-ui, sans-serif" font-weight="600" font-size="14" fill="#1b2733">Gemini 3.1 Flash-Lite</text>
+    <text x="862" y="438" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">words only, via REST</text>
+    <text x="862" y="452" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">cached · cost log · daily cap</text>
   </g>
   <g data-node-id="guard">
-    <rect x="1090" y="400" width="190" height="84" rx="6" fill="#ffffff"/>
-    <rect x="1090" y="400" width="190" height="84" rx="6" fill="rgba(180,83,10,0.05)" stroke="rgba(180,83,10,0.50)" stroke-width="1" stroke-dasharray="4,4"/>
-    <rect x="1098" y="408" width="38" height="12" rx="2" fill="none" stroke="rgba(180,83,10,0.50)" stroke-opacity="0.5" stroke-width="0.8"/>
-    <text x="1117.0" y="417" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7" letter-spacing="0.08em" fill="#5b6b7c">GUARD</text>
-    <text x="1102" y="440" font-family="'Geist', system-ui, sans-serif" font-weight="600" font-size="14" fill="#1b2733">Answer guard</text>
-    <text x="1102" y="458" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">unknown ID or wrong figure</text>
-    <text x="1102" y="472" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">swaps in a template</text>
+    <rect x="1090" y="380" width="190" height="84" rx="6" fill="#ffffff"/>
+    <rect x="1090" y="380" width="190" height="84" rx="6" fill="rgba(27,39,51,0.04)" stroke="#1b2733" stroke-width="1" stroke-dasharray="4,4"/>
+    <rect x="1098" y="388" width="38" height="12" rx="2" fill="none" stroke="#1b2733" stroke-opacity="0.5" stroke-width="0.8"/>
+    <text x="1117.0" y="397" text-anchor="middle" font-family="'Geist Mono', ui-monospace, monospace" font-size="7" letter-spacing="0.08em" fill="#5b6b7c">GUARD</text>
+    <text x="1102" y="420" font-family="'Geist', system-ui, sans-serif" font-weight="600" font-size="14" fill="#1b2733">Answer guard</text>
+    <text x="1102" y="438" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">figures, IDs, names, yes/no</text>
+    <text x="1102" y="452" font-family="'Geist Mono', ui-monospace, monospace" font-size="9.5" fill="#5b6b7c">fails: fact lines, blocked</text>
   </g>
-  <rect x="40" y="606" width="16" height="12" rx="2" fill="#fdf3e7" stroke="#b4530a"/>
-  <text x="62" y="616" font-family="'Geist Mono', ui-monospace, monospace" font-size="9" fill="#5b6b7c">memory everything reads</text>
-  <rect x="222" y="606" width="16" height="12" rx="2" fill="#ffffff" stroke="#1b2733"/>
-  <text x="244" y="616" font-family="'Geist Mono', ui-monospace, monospace" font-size="9" fill="#5b6b7c">code</text>
-  <rect x="298" y="606" width="16" height="12" rx="2" fill="rgba(91,107,124,0.10)" stroke="#5b6b7c"/>
-  <text x="320" y="616" font-family="'Geist Mono', ui-monospace, monospace" font-size="9" fill="#5b6b7c">people</text>
-  <rect x="385" y="606" width="16" height="12" rx="2" fill="rgba(27,39,51,0.05)" stroke="#5b6b7c"/>
-  <text x="407" y="616" font-family="'Geist Mono', ui-monospace, monospace" font-size="9" fill="#5b6b7c">graded output</text>
-  <rect x="511" y="606" width="16" height="12" rx="2" fill="rgba(180,83,10,0.05)" stroke="rgba(180,83,10,0.50)" stroke-dasharray="4,4"/>
-  <text x="533" y="616" font-family="'Geist Mono', ui-monospace, monospace" font-size="9" fill="#5b6b7c">guard</text>
-  <path d="M593,612 H619" stroke="#b4530a" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
-  <text x="627" y="616" font-family="'Geist Mono', ui-monospace, monospace" font-size="9" fill="#5b6b7c">data into memory</text>
-  <path d="M746,612 H772" stroke="#5b6b7c" stroke-width="1.2" marker-end="url(#arrow)"/>
-  <text x="780" y="616" font-family="'Geist Mono', ui-monospace, monospace" font-size="9" fill="#5b6b7c">call</text>
-  <path d="M832,612 H858" stroke="#5b6b7c" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
-  <text x="866" y="616" font-family="'Geist Mono', ui-monospace, monospace" font-size="9" fill="#5b6b7c">return</text>
-  <path d="M929,612 H955" stroke="#2e5aa8" stroke-width="1.2" marker-end="url(#arrow-link)"/>
-  <text x="963" y="616" font-family="'Geist Mono', ui-monospace, monospace" font-size="9" fill="#5b6b7c">HTTP request</text>
+  <rect x="40" y="570" width="16" height="12" rx="2" fill="#fdf3e7" stroke="#b4530a"/>
+  <text x="62" y="580" font-family="'Geist Mono', ui-monospace, monospace" font-size="9" fill="#5b6b7c">graded output</text>
+  <rect x="166" y="570" width="16" height="12" rx="2" fill="#ffffff" stroke="#1b2733"/>
+  <text x="188" y="580" font-family="'Geist Mono', ui-monospace, monospace" font-size="9" fill="#5b6b7c">code</text>
+  <rect x="242" y="570" width="16" height="12" rx="2" fill="rgba(91,107,124,0.10)" stroke="#5b6b7c"/>
+  <text x="264" y="580" font-family="'Geist Mono', ui-monospace, monospace" font-size="9" fill="#5b6b7c">events in</text>
+  <rect x="346" y="570" width="16" height="12" rx="2" fill="rgba(27,39,51,0.04)" stroke="#1b2733" stroke-dasharray="4,4"/>
+  <text x="368" y="580" font-family="'Geist Mono', ui-monospace, monospace" font-size="9" fill="#5b6b7c">check</text>
+  <path d="M428,576 H454" stroke="#b4530a" stroke-width="1.2" marker-end="url(#arrow-accent)"/>
+  <text x="462" y="580" font-family="'Geist Mono', ui-monospace, monospace" font-size="9" fill="#5b6b7c">graded path</text>
+  <path d="M553,576 H579" stroke="#5b6b7c" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <text x="587" y="580" font-family="'Geist Mono', ui-monospace, monospace" font-size="9" fill="#5b6b7c">call</text>
+  <path d="M639,576 H665" stroke="#5b6b7c" stroke-width="1.2" stroke-dasharray="4,3" marker-end="url(#arrow)"/>
+  <text x="673" y="580" font-family="'Geist Mono', ui-monospace, monospace" font-size="9" fill="#5b6b7c">reply</text>
       </svg>
     </div>
   </div>
