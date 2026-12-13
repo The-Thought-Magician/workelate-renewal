@@ -1,0 +1,314 @@
+"""Minimal JSON HTTP server over the engine: python3 server.py [--port 8080] [--host 127.0.0.1].
+
+Routes: GET /health; POST /answer, /chat, /event. Only the two bundled data folders are reachable.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import signal
+import socketserver
+import sys
+import tempfile
+import time
+from collections import OrderedDict
+
+from renewal import guard, llm, tools
+from renewal.engine import GROUPS
+from renewal.live import EVENT_TABLES, answers_of, apply_event, open_state
+from renewal.load import stamp
+
+ROOT = os.path.dirname(os.path.abspath(__file__))
+SIZES = ('1000', '10000')
+MAX_BODY = 64 * 1024
+MAX_LINE = 8192
+MAX_HEADERS = 64
+RATE_LIMIT = 60
+RATE_WINDOW = 60
+RATE_IPS = 1024
+SESSION_BYTES = 4096
+SESSION_QUESTIONS = 5
+SESSION_CLOCKS = 10
+SESSION_CITED = 30
+EVIDENCE_PER_TURN = 5
+REASONS = {400: 'Bad Request', 404: 'Not Found', 405: 'Method Not Allowed', 411: 'Length Required', 413: 'Payload Too Large',
+           429: 'Too Many Requests', 500: 'Internal Server Error', 200: 'OK'}
+REQUIRED = {
+    'access': ['room', 'at', 'viewer', 'state'], 'chat': ['room', 'at', 'writer', 'text', 'link'],
+    'documents': ['room', 'at', 'kind', 'status', 'parent', 'text'],
+    'handoffs': ['room', 'at', 'task', 'to', 'status'],
+    'mail': ['room', 'at', 'sender', 'to', 'body', 'delivery', 'files'],
+    'policy': ['room', 'at', 'vp', 'finance', 'max_bps', 'year_one_limit'],
+    'reminders': ['room', 'at', 'task', 'owner', 'due', 'status'],
+    'signoffs': ['room', 'at', 'quote', 'by', 'decision'], 'staff': ['email'],
+    'tasks': ['room', 'at', 'source', 'owner', 'due'], 'questions': ['viewer', 'task', 'at'],
+}
+ID_TOKEN = re.compile(r'\b[a-z]{1,4}[0-9a-f]{12}\b')
+
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from typing import Any, Dict, List, Optional, Tuple
+
+    from renewal.live import State
+
+    Body = Dict[str, Any]
+
+
+class BadRequest(Exception):
+    """A request the client got wrong; the message is safe to show."""
+
+
+class Limiter:
+    """Per-IP fixed-window counter with bounded, expiring state."""
+
+    def __init__(self, limit: int = RATE_LIMIT, window: int = RATE_WINDOW, cap: int = RATE_IPS) -> None:
+        self.limit, self.window, self.cap = limit, window, cap
+        self.seen: 'OrderedDict[str, Tuple[float, int]]' = OrderedDict()
+
+    def allow(self, ip: str, now: float) -> bool:
+        while self.seen:
+            first = next(iter(self.seen))
+            if now - self.seen[first][0] < self.window and len(self.seen) < self.cap:
+                break
+            del self.seen[first]
+        start, count = self.seen.get(ip, (now, 0))
+        if now - start >= self.window:
+            start, count = now, 0
+        if count >= self.limit:
+            self.seen[ip] = (start, count)
+            self.seen.move_to_end(ip)
+            return False
+        self.seen[ip] = (start, count + 1)
+        self.seen.move_to_end(ip)
+        return True
+
+
+class App:
+    """State per bundled size, the rate limiter and the model switch."""
+
+    def __init__(self, overlay_root: Optional[str] = None, daily_usd: Optional[float] = None) -> None:
+        self.owns_overlay = overlay_root is None
+        self.overlay_root = overlay_root or tempfile.mkdtemp(prefix='renewal-overlay-', dir=tempfile.gettempdir())
+        self.states: Dict[str, State] = {}
+        self.questions: Dict[str, Dict[str, Any]] = {}
+        self.limiter = Limiter(limit=int(os.environ.get('RENEWAL_RATE_LIMIT', RATE_LIMIT)))
+        self.daily_usd = float(os.environ.get('RENEWAL_DAILY_USD', '1.0')) if daily_usd is None else daily_usd
+
+    def close(self) -> None:
+        for state in self.states.values():
+            state.close()
+        if self.owns_overlay:
+            shutil.rmtree(self.overlay_root, ignore_errors=True)
+
+    def state(self, size: Any) -> State:
+        if size not in SIZES:
+            raise BadRequest('size must be "1000" or "10000"')
+        if size not in self.states:
+            folder = os.path.join(ROOT, 'challenge', 'data', size, 'renewal')
+            self.states[size] = open_state(folder, os.path.join(self.overlay_root, size))
+        return self.states[size]
+
+    def question(self, size: str, question_id: str) -> Tuple[str, Optional[str]]:
+        """(key, row) of a question in the data folder, found through an id map built on first use."""
+        state = self.state(size)
+        if size not in self.questions:
+            parts = state.index.tables['questions'].parts
+            self.questions[size] = {row['id']: key for key in parts for row in state.index.rows('questions', key)}
+        key = self.questions[size].get(question_id)
+        if key is None:
+            raise BadRequest('unknown question')
+        return key
+
+    def model_on(self) -> bool:
+        return llm.COST.spent_today() < self.daily_usd
+
+    def answer(self, body: Body) -> Body:
+        size = body.get('size')
+        state = self.state(size)
+        if isinstance(body.get('question'), str):
+            key = self.question(size, body['question'])
+            rows = [r for r in answers_of(state, key) if r['q'] == body['question']]
+            result = rows[0]
+        else:
+            ctx = ctx_of(state, body)
+            result = {'q': None}
+            result.update(ctx.groups() if ctx.task is not None else {g: None for g in GROUPS})
+        out = {g: result[g] for g in GROUPS}
+        out['q'] = result['q']
+        out['drafts'] = {'note': tools.DRAFTS_NOTE}
+        return out
+
+    def chat(self, body: Body) -> Body:
+        state = self.state(body.get('size'))
+        message = body.get('message')
+        if not isinstance(message, str) or not message.strip() or len(message) > 2000:
+            raise BadRequest('message must be a non-empty string under 2000 characters')
+        session = body.get('session') if isinstance(body.get('session'), dict) else {}
+        ctx = ctx_of(state, body)
+        asked = []
+        for rid in ID_TOKEN.findall(message) + list(reversed([c for c in session.get('cited', []) if isinstance(c, str)])):
+            if rid not in asked and ID_TOKEN.fullmatch(rid):
+                asked.append(rid)
+        results = tools.run_all(ctx, asked[:EVIDENCE_PER_TURN])
+        history = [q for q in session.get('questions', []) if isinstance(q, str)][-SESSION_QUESTIONS:]
+        text, used_model, reasons = None, False, []
+        if ctx.allowed and self.model_on():
+            parts = {'clock': ctx.at, 'answer': results, 'user': message, 'history': [q[:300] for q in history]}
+            try:
+                draft, _usage = llm.explain(parts)
+                text, used_model, reasons = guard.guard(draft, results)
+            except llm.LLMError:
+                reasons = ['model unavailable']
+        if text is None:
+            text = guard.template(results)
+        cited = sorted(guard.ids_in(text))
+        return {'text': text, 'evidence': cited, 'model_used': used_model, 'guard': reasons,
+                'session': next_session(session, ctx, message, cited)}
+
+    def event(self, body: Body) -> Body:
+        state = self.state(body.get('size'))
+        table, record = body.get('table'), body.get('record')
+        validate_event(table, record)
+        rows = apply_event(state, table, record)
+        if table in ('questions', 'tasks'):
+            self.questions.pop(body['size'], None)
+        return {'answers': rows}
+
+
+def ctx_of(state: State, body: Body) -> tools.Ctx:
+    for field in ('org', 'viewer', 'task', 'at'):
+        if not isinstance(body.get(field), str):
+            raise BadRequest('org, viewer, task and at must be strings')
+    try:
+        return tools.Ctx(state, body['org'], body['viewer'], body['task'], body['at'])
+    except ValueError:
+        raise BadRequest('at is not a time') from None
+
+
+def validate_event(table: Any, record: Any) -> None:
+    if table not in EVENT_TABLES or not isinstance(record, dict):
+        raise BadRequest('table must be one of the data tables and record an object')
+    for field in ['id', 'org'] + REQUIRED[table]:
+        if field not in record:
+            raise BadRequest('record needs field ' + field)
+    if not isinstance(record['id'], str) or not isinstance(record['org'], str):
+        raise BadRequest('id and org must be strings')
+    try:
+        stamp(record, 0)
+    except (ValueError, TypeError, AttributeError):
+        raise BadRequest('a time field is not a time') from None
+
+
+def next_session(session: Body, ctx: tools.Ctx, message: str, cited: List[str]) -> Body:
+    """Echo of the client's session plus this turn, capped in size; the server keeps nothing."""
+    old_cited = [c for c in session.get('cited', []) if isinstance(c, str) and ID_TOKEN.fullmatch(c)]
+    out = {'task': ctx.task_id, 'viewer': ctx.viewer,
+           'clocks': ([c for c in session.get('clocks', []) if isinstance(c, str)] + [ctx.at])[-SESSION_CLOCKS:],
+           'questions': ([q[:300] for q in session.get('questions', []) if isinstance(q, str)] + [message[:300]])[-SESSION_QUESTIONS:],
+           'cited': [c for c in dict.fromkeys(old_cited + cited)][-SESSION_CITED:]}
+    while len(json.dumps(out)) > SESSION_BYTES and out['questions']:
+        out['questions'].pop(0)
+    return out
+
+
+def dispatch(app: App, method: str, path: str, body_bytes: bytes, ip: str, now: Optional[float] = None) -> Tuple[int, Body]:
+    """(status, payload) of one request; the transport layer only moves bytes."""
+    if not app.limiter.allow(ip, time.monotonic() if now is None else now):
+        return 429, {'error': 'rate limit'}
+    try:
+        if method == 'GET' and path == '/health':
+            return 200, {'ok': True}
+        handler = {'/answer': app.answer, '/chat': app.chat, '/event': app.event}.get(path)
+        if handler is None:
+            return 404, {'error': 'not found'}
+        if method != 'POST':
+            return 405, {'error': 'method not allowed'}
+        try:
+            body = json.loads(body_bytes.decode('utf-8'))
+        except ValueError:
+            raise BadRequest('body is not JSON') from None
+        if not isinstance(body, dict):
+            raise BadRequest('body must be a JSON object')
+        return 200, handler(body)
+    except BadRequest as problem:
+        return 400, {'error': str(problem)}
+    except Exception:
+        return 500, {'error': 'internal error'}
+
+
+class Handler(socketserver.StreamRequestHandler):
+    timeout = 10
+    app: App
+
+    def reply(self, status: int, payload: Body) -> None:
+        data = json.dumps(payload, ensure_ascii=False).encode('utf-8')
+        head = 'HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %d\r\nConnection: close\r\n\r\n' % (
+            status, REASONS.get(status, 'Error'), len(data))
+        self.wfile.write(head.encode('ascii') + data)
+
+    def handle(self) -> None:
+        try:
+            status, payload = self.read_and_dispatch()
+            self.reply(status, payload)
+        except OSError:
+            pass
+
+    def read_and_dispatch(self) -> Tuple[int, Body]:
+        line = self.rfile.readline(MAX_LINE + 1)
+        parts = line.decode('latin-1').split()
+        if len(parts) != 3 or len(line) > MAX_LINE:
+            return 400, {'error': 'bad request line'}
+        length = None
+        for _ in range(MAX_HEADERS):
+            header = self.rfile.readline(MAX_LINE + 1)
+            if len(header) > MAX_LINE:
+                return 400, {'error': 'header too long'}
+            if header in (b'\r\n', b'\n', b''):
+                break
+            name, _, value = header.decode('latin-1').partition(':')
+            if name.strip().lower() == 'content-length':
+                if not value.strip().isdigit():
+                    return 400, {'error': 'bad content length'}
+                length = int(value.strip())
+            elif name.strip().lower() == 'transfer-encoding':
+                return 400, {'error': 'transfer encoding not supported'}
+        else:
+            return 400, {'error': 'too many headers'}
+        method, target = parts[0], parts[1].split('?')[0]
+        if method == 'POST' and length is None:
+            return 411, {'error': 'content length required'}
+        if length is not None and length > MAX_BODY:
+            return 413, {'error': 'body too large'}
+        body = self.rfile.read(length) if length else b''
+        if len(body) != (length or 0):
+            return 400, {'error': 'short body'}
+        return dispatch(self.app, method, target, body, self.client_address[0])
+
+
+def make_server(app: App, host: str = '127.0.0.1', port: int = 8080) -> socketserver.TCPServer:
+    handler = type('BoundHandler', (Handler,), {'app': app})
+    socketserver.TCPServer.allow_reuse_address = True
+    return socketserver.TCPServer((host, port), handler)
+
+
+def main() -> None:
+    args = sys.argv[1:]
+    host = args[args.index('--host') + 1] if '--host' in args else '127.0.0.1'
+    port = int(args[args.index('--port') + 1]) if '--port' in args else 8080
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+    app = App()
+    server = make_server(app, host, port)
+    print('listening on %s:%d' % (host, server.server_address[1]), file=sys.stderr)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        server.server_close()
+        app.close()
+
+
+if __name__ == '__main__':
+    main()
