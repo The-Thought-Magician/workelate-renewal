@@ -30,7 +30,7 @@ NODES = [
     ("jsonl", 1120, ROW1, 160, "store", "OUTPUT", "Graded JSONL", "pilot · rollout", "checked by check.py"),
     ("clients", 40, ROW2, BOX_W, "input", "USERS", "CLI and web app", "run · explain · replay · bench", "Next.js on Vercel"),
     ("guard", 310, ROW2, BOX_W, "security", "GUARD", "Answer guard", "cited IDs must be visible", "no limits in supplier draft"),
-    ("agent", 580, ROW2, BOX_W, "backend", "LLM", "Haiku 5.5 agent", "claude -p local · API on Vercel", "session: task, clocks, IDs"),
+    ("agent", 580, ROW2, BOX_W, "backend", "LLM", "Model agent", "Gemini · Haiku · claude -p", "session: task, clocks, IDs"),
     ("tools", 850, ROW2, BOX_W, "backend", "MCP", "Read-only tools", "8 tools over View + rules", "no write-back to memory"),
 ]
 
@@ -132,9 +132,9 @@ for color, marker, dash, text in [
     body.append(f'\n  <text x="{lx + 34}" y="{ly + 10}" font-family="{MONO}" font-size="9" fill="{SOFT}">{text}</text>')
     lx += 44 + int(5.6 * len(text)) + 20
 
-TITLE = "Renewal agent: code owns the answers, Haiku explains them"
+TITLE = "Renewal agent: code owns the answers, the model explains them"
 DESC = ("Event logs are folded into an as-of View; a rule engine computes the graded JSON, "
-        "and a Haiku agent answers chat questions through read-only tools behind an answer guard.")
+        "and a model agent answers chat questions through read-only tools behind an answer guard.")
 
 html = f"""<!DOCTYPE html>
 <html lang="en">

@@ -104,11 +104,11 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <main>
 <header>
 <h1>Renewal agent plan</h1>
-<p class="sub">workelate-renewal &middot; design before build &middot; updated 13 Dec 2026 11:31 IST</p>
+<p class="sub">workelate-renewal &middot; design before build &middot; updated 13 Dec 2026 11:40 IST</p>
 </header>
 
 <div class="card">
-<p><b>Code computes all 5 graded groups from one as-of View; Haiku 5.5 only explains, through 8 read-only tools.</b></p>
+<p><b>Code computes all 5 graded groups from one as-of View; the model only explains, through 8 read-only tools.</b></p>
 <div class="status">
 <div><span class="chip" style="--c:var(--good)">Done</span><span>Kit in a private repo, memory research, architecture, Pune case worked by hand.</span></div>
 <div><span class="chip" style="--c:var(--old)">Next</span><span>Owner approves the plan, then the engine and its mutation tests.</span></div>
@@ -146,7 +146,7 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <span class="hot">Exact groups<small>code, not the model</small></span><i>&rarr;</i>
 <span>Clock replay<small>4:12 to 5:01 pm</small></span><i>&rarr;</i>
 <span>Dependency index<small>re-run only affected</small></span><i>&rarr;</i>
-<span>Drafts and reminders<small>Haiku wording</small></span><i>&rarr;</i>
+<span>Drafts and reminders<small>model wording</small></span><i>&rarr;</i>
 <span class="ok">Mutation tests<small>changed cases pass</small></span>
 </div></div>
 <details><summary><span>Details</span></summary><ul>
@@ -160,7 +160,7 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 
 <section class="pane card" id="p2" hidden>
 <h2>Code owns the answers, Haiku explains them</h2>
-<div class="fig"><img src="architecture.png" alt="Event logs flow through load and fold into the as-of View, then the rule engine and graded JSONL; a Haiku agent answers chat through read-only tools and an answer guard."></div>
+<div class="fig"><img src="architecture.png" alt="Event logs flow through load and fold into the as-of View, then the rule engine and graded JSONL; a model agent answers chat through read-only tools and an answer guard."></div>
 <div class="lane"><b>Scored run, no model</b>
 <div class="flow">
 <span>Event logs<small>any data folder</small></span><i>&rarr;</i>
@@ -172,7 +172,7 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <div class="lane"><b>One chat turn</b>
 <div class="flow">
 <span>Question + clock<small>CLI or web app</small></span><i>&rarr;</i>
-<span>Haiku 5.5<small>claude -p locally</small></span><i>&rarr;</i>
+<span>Model client<small>Gemini, Haiku, claude -p</small></span><i>&rarr;</i>
 <span>8 MCP tools<small>read the View only</small></span><i>&rarr;</i>
 <span class="hot">Answer guard<small>IDs must be visible</small></span><i>&rarr;</i>
 <span class="ok">Answer + evidence<small>drafts, never sent</small></span>
@@ -183,7 +183,9 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <li>The guard rejects any record ID the model did not get from a tool.</li>
 <li>Supplier drafts never carry internal prices, approvals or limits.</li>
 <li>Web app: Next.js front end with a Python API, one public Vercel project.</li>
-<li>Hosted chat uses the Anthropic API with a per-IP rate limit and a 2 USD daily cap.</li>
+<li>One model client, three back ends: claude -p for local tests, Gemini (organisers' key) for the demo and hosted copy, Haiku 5.5 after that key expires.</li>
+<li>Every model call logs tokens and cost, since the organisers judge API usage and cost.</li>
+<li>Hosted chat has a per-IP rate limit and a daily spend cap.</li>
 </ul></details>
 </section>
 
@@ -294,7 +296,8 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <h2>Owner decisions so far</h2>
 <div class="rows">
 <div class="row"><span>LLM role</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">code decides</span></div>
-<div class="row"><span>Stand-in model</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">claude -p</span></div>
+<div class="row"><span>Model</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">Gemini default</span></div>
+<div class="row"><span>Local tests</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">claude -p</span></div>
 <div class="row"><span>Tool access</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">local MCP</span></div>
 <div class="row"><span>Language</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">Python 3.9</span></div>
 <div class="row"><span>Web app</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">Next.js + API</span></div>
@@ -303,9 +306,10 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <div class="row"><span>Overfitting</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">data-agnostic</span></div>
 </div>
 <details><summary><span>Details</span></summary><ul>
-<li>Haiku orchestrates the tools and writes the wording; it never sets a graded value.</li>
-<li>All testing runs locally on claude -p; the API key is used only by the hosted copy.</li>
-<li>The key lives in a git-ignored file and never in commits.</li>
+<li>The model orchestrates the tools and writes the wording; it never sets a graded value.</li>
+<li>Renewal is the harder problem and carries 20% more weight than Mira.</li>
+<li>All testing runs locally on claude -p; API keys are used only by the demo and hosted copy.</li>
+<li>Keys live in a git-ignored file and never in commits.</li>
 <li>The owner is asked before each build step, even after approval.</li>
 <li>Commits carry no AI attribution.</li>
 </ul></details>
