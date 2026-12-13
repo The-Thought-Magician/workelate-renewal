@@ -1,5 +1,6 @@
 """Fill the submission table on this machine: python3 bench.py [--runs 5] [--sizes 1000 10000]."""
 import argparse
+import contextlib
 import json
 import os
 import platform
@@ -10,7 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from typing import List, Tuple
+from typing import Iterator, List, Tuple
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, ROOT)
@@ -48,9 +49,13 @@ def median_run(args: List[str], runs: int) -> Tuple[float, float]:
     return statistics.median(s for s, _ in samples), statistics.median(m for _, m in samples)
 
 
-def copy_folder(source: str, target: str) -> str:
-    shutil.copytree(source, target, ignore=shutil.ignore_patterns('checks.jsonl'))
-    return target
+@contextlib.contextmanager
+def scratch_copy(source: str, scratch: str) -> Iterator[str]:
+    """A throwaway copy of a data folder (without its checker file) that is deleted on exit."""
+    with tempfile.TemporaryDirectory(dir=scratch) as holder:
+        folder = os.path.join(holder, 'data')
+        shutil.copytree(source, folder, ignore=shutil.ignore_patterns('checks.jsonl'))
+        yield folder
 
 
 def edit_one_record(folder: str) -> dict:
@@ -69,36 +74,36 @@ def edit_one_record(folder: str) -> dict:
 def cold_update(source: str, scratch: str, runs: int) -> float:
     """Median seconds of `run.py --cache` after one record changed, the cache filled from the unchanged folder."""
     samples = []
-    for i in range(runs):
-        folder = copy_folder(source, os.path.join(scratch, 'cold%d' % i))
-        cache = os.path.join(scratch, 'cache%d' % i)
-        spawn([os.path.join(ROOT, 'run.py'), folder, '--cache', cache])
-        edit_one_record(folder)
-        samples.append(spawn([os.path.join(ROOT, 'run.py'), folder, '--cache', cache])[0])
+    for _ in range(runs):
+        with scratch_copy(source, scratch) as folder:
+            cache = folder + '-cache'
+            spawn([os.path.join(ROOT, 'run.py'), folder, '--cache', cache])
+            edit_one_record(folder)
+            samples.append(spawn([os.path.join(ROOT, 'run.py'), folder, '--cache', cache])[0])
     return statistics.median(samples)
 
 
 def rerun_update(source: str, scratch: str, runs: int) -> float:
     """Median seconds of a full `run.py --baseline` on the folder after one record changed."""
-    folder = copy_folder(source, os.path.join(scratch, 'rerun'))
-    edit_one_record(folder)
-    return statistics.median(spawn([os.path.join(ROOT, 'run.py'), folder, '--baseline'])[0] for _ in range(runs))
+    with scratch_copy(source, scratch) as folder:
+        edit_one_record(folder)
+        return statistics.median(spawn([os.path.join(ROOT, 'run.py'), folder, '--baseline'])[0] for _ in range(runs))
 
 
 def warm_update(source: str, scratch: str, runs: int) -> float:
     """Median seconds of apply_event for one changed record on a loaded state whose partition is cached."""
     samples = []
-    for i in range(runs):
-        folder = copy_folder(source, os.path.join(scratch, 'warm%d' % i))
-        with open(os.path.join(folder, 'signoffs.jsonl'), encoding='utf-8') as source_file:
-            record = json.loads(source_file.readline())
-        record['decision'] = 'revised'
-        state = open_state(folder)
-        answers_of(state, (record['org'], record['room']))
-        started = time.perf_counter()
-        apply_event(state, 'signoffs', record)
-        samples.append(time.perf_counter() - started)
-        state.close()
+    for _ in range(runs):
+        with scratch_copy(source, scratch) as folder:
+            with open(os.path.join(folder, 'signoffs.jsonl'), encoding='utf-8') as signoffs:
+                record = json.loads(signoffs.readline())
+            record['decision'] = 'revised'
+            state = open_state(folder)
+            answers_of(state, (record['org'], record['room']))
+            started = time.perf_counter()
+            apply_event(state, 'signoffs', record)
+            samples.append(time.perf_counter() - started)
+            state.close()
     return statistics.median(samples)
 
 
