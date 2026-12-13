@@ -11,13 +11,18 @@ jobs:
   python:
     runs-on: ubuntu-latest
     strategy:
+      fail-fast: false
       matrix:
         python-version: ["3.9", "3.12"]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: ${{ matrix.python-version }}
+      - uses: astral-sh/setup-uv@v6
+      - name: Install Python ${{ matrix.python-version }}
+        run: |
+          uv python install ${{ matrix.python-version }}
+          ln -s "$(uv python find ${{ matrix.python-version }})" "$RUNNER_TEMP/python3"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - run: python3 -V
       - name: Unit tests
         run: python3 -m unittest discover -s tests/python
       - name: Mutation tests
