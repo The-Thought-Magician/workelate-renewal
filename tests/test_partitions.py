@@ -56,8 +56,9 @@ class CacheTests(TempFolder):
         first, stats = self.lines(cache)
         self.assertEqual((stats.recomputed, stats.total), (2, 2))
         self.assertEqual(len(list(cache.iterdir())), 2)
-        again, stats = self.lines(cache)
-        self.assertEqual((stats.recomputed, again), (0, first))
+        with mock.patch.object(json, 'loads', wraps=json.loads) as parsed:
+            again, stats = self.lines(cache)
+        self.assertEqual((stats.recomputed, again, parsed.call_count), (0, first, 0))
         untouched = {p.name: p.read_bytes() for p in cache.iterdir()}
         append(self.folder, 'mail', hold('m1', '2026-12-14T15:00+05:30'))
         with mock.patch.object(engine, 'answer_partition', wraps=engine.answer_partition) as spy:
