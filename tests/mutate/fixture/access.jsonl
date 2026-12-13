@@ -1,0 +1,5 @@
+{"id":"xa011b122c233","org":"TW","room":"room0a1b2c3d4e5f","at":"2026-12-14T15:40+05:30","viewer":"x1a2b3c4d5e6f","state":"grant"}
+{"id":"xa122c233d344","org":"TW","room":"room0a1b2c3d4e5f","at":"2026-12-14T10:10+00:00","viewer":"x4d5e6f7a8b9c","state":"revoke"}
+{"id":"xa233d344e455","org":"TW","room":"room0a1b2c3d4e5f","at":"2026-12-14T00:10-04:00","viewer":"x2b3c4d5e6f7a","state":"grant"}
+{"id":"xa344e455f566","org":"ZZ","room":"roomf0e1d2c3b4a5","at":"2026-12-14T10:10+00:00","viewer":"xbb22cc33dd44","state":"grant"}
+{"id":"xa455f566a677","org":"TW","room":"room0a1b2c3d4e5f","at":"2026-12-14T19:00+09:00","viewer":"x3c4d5e6f7a8b","state":"grant"}
