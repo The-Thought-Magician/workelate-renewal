@@ -23,7 +23,7 @@
   The checker reports `Correct groups 605/605 | 20.00/20` and `PASS` for 1,000 people.
   It reports `Correct groups 6005/6005 | 20.00/20` and `PASS` for 10,000 people.
 - Tests: `python3 -m unittest discover -s tests/python`.
-- `scripts/bench_model.py` is a one-off comparison where Gemini answers the whole pilot in one Batch API request. I ran it once and it cost USD 0.0817.
+- `scripts/bench_model.py` is a one-off comparison where Gemini answers the whole pilot in one Batch API request. The full run cost USD 0.1009.
 
 ## One decision in plain English
 
@@ -105,16 +105,18 @@ This is how I measured:
 | 1,000 | Entry | 0.05 | 13.1 | 0.04 s cold, 0.0013 s warm | 20/20 |
 | 10,000 | Baseline | 4.22 | 45.1 | 4.30 s, full re-run | 20/20 |
 | 10,000 | Entry | 0.27 | 16.4 | 0.11 s cold, 0.0010 s warm | 20/20 |
-| 1,000 | Gemini only, one Batch request | 204 | Not measured, runs remotely | 204 s, full re-run | 0/20 |
+| 1,000 | Gemini only, one Batch job | 200 | Not measured, runs remotely | 200 s, full re-run | 0.40/20 |
 
 Python itself takes about 9.6 MiB on this machine, so the entry uses about 7 MiB above the interpreter at 10,000 people.
 I did not measure the hosted API for this table.
 
 The Gemini row is there to show why I compute the answers in code.
-I gave Gemini 3.1 Flash-Lite all the raw tables and every pilot question in one Batch API request, with the output format and examples from the 10,000 set.
-It used 260,166 input tokens and 65,532 output tokens, which is the model's output limit, so it stopped after 100 of the 121 questions.
-Of the fields it did answer, 834 of 2,407 match, but no whole group is right, so the checker gives 0/605.
-Price is the worst: 6 of 498 fields match, because it has to compute the increase and pick the valid quote.
+I gave Gemini 3.1 Flash-Lite the raw tables and the pilot questions in one Batch API job, with the output format and examples from the 10,000 set.
+The job has 5 requests, split by room, so each one sees only its own rooms plus the staff table.
+It took 200 seconds from submit to done and cost USD 0.1009 for 489,182 input and 53,033 output tokens.
+It answered all 121 questions, but only 12 of 605 groups are exactly right, which is 0.40/20.
+1,247 of 2,885 fields match. Price is the worst at 37 of 596, because it has to pick the valid quote and compute the increase.
+My first try sent everything as one request, hit the 65,536 output-token limit after 100 questions and cost USD 0.0817, so the two runs cost USD 0.1826 together.
 The answers are in `out/gemini-pilot.jsonl`.
 
 Which records did you have to read again after a change?
