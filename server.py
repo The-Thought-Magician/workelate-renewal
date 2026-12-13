@@ -186,7 +186,7 @@ class App:
             ctx = ctx_of(state, body)
         if not ctx.allowed:
             return dict({g: None for g in GROUPS}, q=qid, drafts=None, evidence=None, people={})
-        return dict(ctx.groups(), q=qid, drafts=ctx.drafts(), evidence=ctx.evidence(), people=people_of(ctx))
+        return dict(ctx.groups(), q=qid, drafts=ctx.drafts(), evidence=with_summaries(ctx, ctx.evidence()), people=people_of(ctx))
 
     def chat(self, body: Body) -> Body:
         state = self.state(body.get('size'))
@@ -244,6 +244,50 @@ class App:
         if table in ('questions', 'tasks'):
             self.questions.pop(body['size'], None)
         return {'answers': rows}
+
+
+def summary_of(ctx: tools.Ctx, table: str, row: Dict[str, Any]) -> str:
+    """One short line saying what a visible record is."""
+    from renewal.drafts import clock
+    from renewal.load import format_time
+
+    def name(who: Any) -> str:
+        found = ctx.live_view().store.staff(ctx.org, who) if isinstance(who, str) else None
+        return found['name'] if found else str(who)
+
+    when = clock(format_time(row['at_s']))
+    first = lambda text: ' '.join(str(text).split())[:70]
+    if table == 'mail':
+        kind = 'Sent' if row.get('delivery') == 'delivered' else 'Received' if row.get('delivery') == 'received' else str(row.get('delivery'))
+        return '%s mail from %s, "%s", %s' % (kind, row['sender'], first(row.get('subject', '')), when)
+    if table == 'documents':
+        parts = [str(row.get('kind')), 'revision %s' % row['revision'] if row.get('revision') else None,
+                 'lot %s' % row['lot'] if row.get('lot') else None, str(row.get('status')) if row.get('status') else None]
+        return '%s, %s' % (', '.join(p for p in parts if p), first(row.get('title', '')))
+    if table == 'signoffs':
+        return '%s said "%s", %s' % (name(row['by']), row['decision'], when)
+    if table == 'handoffs':
+        return 'Handoff to %s, %s, %s' % (name(row['to']), row['status'], when)
+    if table == 'chat':
+        return '%s: "%s", %s' % (name(row['writer']), first(row['text']), when)
+    if table == 'policy':
+        return 'Policy by VP %s and Finance %s, increase limit %g%%, %s' % (name(row['vp']), name(row['finance']), row['max_bps'] / 100, when)
+    if table == 'reminders':
+        return 'Reminder for %s, due %s, %s' % (name(row['owner']), clock(row['due']), row['status'])
+    return table
+
+
+def with_summaries(ctx: tools.Ctx, evidence: Dict[str, Any]) -> Dict[str, Any]:
+    """The evidence with a `summary` on every rejected record the viewer can see."""
+    from renewal.index import ROOM_TABLES
+    from renewal.view import seen
+    rows = {}
+    for table in ROOM_TABLES:
+        for row in seen(ctx.live_view(), table):
+            rows[(table, row['id'])] = row
+    rejected = {g: [dict(r, summary=summary_of(ctx, r['table'], rows[(r['table'], r['id'])]) if (r['table'], r['id']) in rows else None)
+                    for r in items] for g, items in evidence['rejected'].items()}
+    return dict(evidence, rejected=rejected)
 
 
 def people_of(ctx: tools.Ctx) -> Dict[str, str]:

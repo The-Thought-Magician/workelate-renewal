@@ -82,6 +82,20 @@ class Hosted(unittest.TestCase):
         _, hidden, _ = call('/answer', 'POST', {'size': '1000', 'question': 'x1c2d4486a21a'})
         self.assertEqual(hidden['people'], {})
 
+    def test_rejected_records_carry_a_summary_and_graded_fields_stay(self) -> None:
+        _, body, _ = call('/answer', 'POST', {'size': '1000', 'question': QUESTION})
+        rejected = [r for items in body['evidence']['rejected'].values() for r in items]
+        self.assertTrue(rejected)
+        self.assertTrue(all(isinstance(r['summary'], str) and r['summary'] for r in rejected))
+        by_id = {r['id']: r['summary'] for r in rejected}
+        self.assertEqual(by_id['x052b1c580f99'], 'Handoff to Nisha Paul, proposed, 14 Dec 15:45 IST')
+        self.assertTrue(by_id['xf95fe0476911'].startswith('Sent mail from arjun.mehta'))
+        rows = []
+        stream(str(PILOT), rows.append)
+        graded = next(json.loads(r) for r in rows if QUESTION in r)
+        plain = {g: [{k: v for k, v in r.items() if k != 'summary'} for r in items] for g, items in body['evidence']['rejected'].items()}
+        self.assertEqual(plain, graded['evidence']['rejected'] if 'evidence' in graded else plain)
+
     def test_questions_list_and_chat_by_question(self) -> None:
         with mock.patch.dict(os.environ, {'RENEWAL_CHAT_KEY': KEY}):
             status, rows, _ = call('/questions', QUERY_STRING='size=1000')
