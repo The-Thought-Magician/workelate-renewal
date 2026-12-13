@@ -27,7 +27,7 @@
 
 ## One decision in plain English
 
-Leena Das asked question `x29e267e6f08b` on Monday 14 December 2026 at 16:12 IST, about task `x79d7179279ab`.
+Leena Das (`xaa10b75e30fd`) asked question `x29e267e6f08b` on Monday 14 December 2026 at 16:12 IST, about task `x79d7179279ab`.
 She wanted to know three things.
 Did we actually reserve the buses? The supplier says the price went up 8%, so is that the full increase? And who needs to do what before five?
 
