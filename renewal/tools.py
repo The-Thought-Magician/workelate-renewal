@@ -123,7 +123,24 @@ def who_can_see(ctx: Ctx) -> Result:
         if last['state'] == 'grant':
             granted.append({'viewer': who, 'access': last['id']})
     granted.sort(key=lambda g: g['viewer'])
+    for g in granted:
+        g['name'] = name_of(ctx, g['viewer'])
     return {'ok': True, 'task': ctx.task_id, 'room': v.room, 'viewers': granted}
+
+
+def name_of(ctx: Ctx, who: Optional[str]) -> Optional[str]:
+    row = ctx.live_view().store.staff(ctx.org, who) if who else None
+    return row['name'] if row else None
+
+
+def record_of(ctx: Ctx, table: str, record_id: Optional[str]) -> Optional[Dict[str, Any]]:
+    return next((r for r in seen(ctx.live_view(), table) if r['id'] == record_id), None)
+
+
+def staff_names(ctx: Ctx) -> Result:
+    """Every staff name of the org, for the guard to reject a name no fact line gives."""
+    rows = ctx.state.index.rows('staff', (ctx.org, None))
+    return {'ok': True, 'names': sorted({r['name'] for r in rows if r.get('name')})}
 
 
 def agreement(ctx: Ctx) -> Result:
@@ -138,11 +155,29 @@ def price(ctx: Ctx) -> Result:
 
 
 def approval(ctx: Ctx) -> Result:
-    return group_tool('approval')(ctx)
+    """The approval group plus the policy limits and each officer's sign-off with the signer's name."""
+    out = group_tool('approval')(ctx)
+    if out['ok'] and out['approval']['policy']:
+        found = out['approval']
+        policy = record_of(ctx, 'policy', found['policy'])
+        out['limits'] = {'max_bps': policy['max_bps'], 'year_one_limit': policy['year_one_limit']}
+        votes = {}
+        for key in ('vp', 'finance'):
+            vote = record_of(ctx, 'signoffs', found[key])
+            votes[key] = vote and {'id': vote['id'], 'by': vote['by'], 'name': name_of(ctx, vote['by']), 'decision': vote['decision']}
+        out['votes'] = votes
+    return out
 
 
 def followup(ctx: Ctx) -> Result:
-    return group_tool('followup')(ctx)
+    """The follow-up group plus the owner's name and the time the receipt reached the desk."""
+    out = group_tool('followup')(ctx)
+    if out['ok'] and out['followup']:
+        found = out['followup']
+        out['names'] = {found['owner']: name_of(ctx, found['owner'])}
+        mail = record_of(ctx, 'mail', found['receipt'])
+        out['receipt_at'] = mail and format_time(mail['at_s'])
+    return out
 
 
 def next_action(ctx: Ctx) -> Result:
@@ -213,6 +248,8 @@ def call(ctx: Ctx, name: str, record_id: Optional[str] = None) -> Result:
 def run_all(ctx: Ctx, record_ids: List[str]) -> Dict[str, Result]:
     """The results a chat turn passes to the model: every tool once, evidence for each asked record."""
     out = {name: call(ctx, name) for name in TOOLS if name != 'evidence'}
+    if ctx.allowed:
+        out['staff'] = staff_names(ctx)
     for rid in record_ids:
         out['evidence:' + rid] = evidence(ctx, rid)
     return out
