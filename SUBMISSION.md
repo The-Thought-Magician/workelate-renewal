@@ -23,7 +23,7 @@
   The checker reports `Correct groups 605/605 | 20.00/20` and `PASS` for 1,000 people.
   It reports `Correct groups 6005/6005 | 20.00/20` and `PASS` for 10,000 people.
 - Tests: `python3 -m unittest discover -s tests/python`.
-- `scripts/bench_model.py` is an optional comparison where Gemini answers the whole pilot in one Batch API request. I have not run it yet.
+- `scripts/bench_model.py` is a one-off comparison where Gemini answers the whole pilot in one Batch API request. I ran it once and it cost USD 0.0817.
 
 ## One decision in plain English
 
@@ -105,9 +105,17 @@ This is how I measured:
 | 1,000 | Entry | 0.05 | 13.1 | 0.04 s cold, 0.0013 s warm | 20/20 |
 | 10,000 | Baseline | 4.22 | 45.1 | 4.30 s, full re-run | 20/20 |
 | 10,000 | Entry | 0.27 | 16.4 | 0.11 s cold, 0.0010 s warm | 20/20 |
+| 1,000 | Gemini only, one Batch request | 204 | Not measured, runs remotely | 204 s, full re-run | 0/20 |
 
 Python itself takes about 9.6 MiB on this machine, so the entry uses about 7 MiB above the interpreter at 10,000 people.
 I did not measure the hosted API for this table.
+
+The Gemini row is there to show why I compute the answers in code.
+I gave Gemini 3.1 Flash-Lite all the raw tables and every pilot question in one Batch API request, with the output format and examples from the 10,000 set.
+It used 260,166 input tokens and 65,532 output tokens, which is the model's output limit, so it stopped after 100 of the 121 questions.
+Of the fields it did answer, 834 of 2,407 match, but no whole group is right, so the checker gives 0/605.
+Price is the worst: 6 of 498 fields match, because it has to compute the increase and pick the valid quote.
+The answers are in `out/gemini-pilot.jsonl`.
 
 Which records did you have to read again after a change?
 On a cold re-run, every file is hashed per partition from its raw bytes.
