@@ -1,6 +1,6 @@
 """Minimal JSON HTTP server over the engine: python3 server.py [--port 8080] [--host 127.0.0.1].
 
-Routes: GET /health; POST /answer, /chat, /event. Only the two bundled data folders are reachable.
+Routes: GET /health, GET /questions?size=1000|10000; POST /answer, /chat, /event. Only the two bundled data folders are reachable.
 """
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 from collections import OrderedDict
+from urllib.parse import parse_qs
 
 from renewal import guard, llm, tools
 from renewal.engine import GROUPS
@@ -94,6 +95,7 @@ class App:
         self.overlay_root = overlay_root or tempfile.mkdtemp(prefix='renewal-overlay-', dir=tempfile.gettempdir())
         self.states: Dict[str, State] = {}
         self.questions: Dict[str, Dict[str, Any]] = {}
+        self.listed: Dict[str, List[Dict[str, Any]]] = {}
         self.limiter = Limiter(limit=int(os.environ.get('RENEWAL_RATE_LIMIT', RATE_LIMIT)))
         self.daily_usd = float(os.environ.get('RENEWAL_DAILY_USD', '1.0')) if daily_usd is None else daily_usd
 
@@ -122,6 +124,17 @@ class App:
             raise BadRequest('unknown question')
         return next(r for r in state.index.rows('questions', key) if r['id'] == question_id)
 
+    def question_list(self, size: Any) -> List[Dict[str, Any]]:
+        """Every question of the bundled data folder in file order, read once per process."""
+        if size not in SIZES:
+            raise BadRequest('size must be "1000" or "10000"')
+        if size not in self.listed:
+            path = os.path.join(ROOT, 'challenge', 'data', size, 'renewal', 'questions.jsonl')
+            with open(path, encoding='utf-8') as lines:
+                rows = (json.loads(line) for line in lines if line.strip())
+                self.listed[size] = [{k: row[k] for k in ('id', 'org', 'viewer', 'task', 'at', 'text')} for row in rows]
+        return self.listed[size]
+
     def model_on(self) -> bool:
         return llm.COST.spent_today() < self.daily_usd
 
@@ -145,7 +158,10 @@ class App:
         if not isinstance(message, str) or not message.strip() or len(message) > 2000:
             raise BadRequest('message must be a non-empty string under 2000 characters')
         session = body.get('session') if isinstance(body.get('session'), dict) else {}
-        ctx = ctx_of(state, body)
+        if isinstance(body.get('question'), str):
+            ctx = ctx_of(state, self.question(body['size'], body['question']))
+        else:
+            ctx = ctx_of(state, body)
         asked = []
         for rid in ID_TOKEN.findall(message) + list(reversed([c for c in session.get('cited', []) if isinstance(c, str)])):
             if rid not in asked and ID_TOKEN.fullmatch(rid):
@@ -157,7 +173,7 @@ class App:
             parts = {'clock': ctx.at, 'answer': results, 'user': message, 'history': [q[:300] for q in history]}
             try:
                 draft, _usage = llm.explain(parts)
-                text, used_model, reasons = guard.guard(draft, results)
+                text, used_model, reasons = guard.guard(draft, results, message)
             except llm.LLMError:
                 reasons = ['model unavailable']
         if text is None:
@@ -234,13 +250,16 @@ def next_session(session: Body, ctx: tools.Ctx, message: str, cited: List[str]) 
 
 
 def dispatch(app: App, method: str, path: str, body_bytes: bytes, ip: str, now: Optional[float] = None,
-             auth: Optional[str] = None, chat_key: Optional[str] = None) -> Tuple[int, Body]:
+             auth: Optional[str] = None, chat_key: Optional[str] = None) -> Tuple[int, Any]:
     """(status, payload) of one request; the transport layer only moves bytes."""
     if not app.limiter.allow(ip, time.monotonic() if now is None else now):
         return 429, {'error': 'rate limit'}
+    path, _, query = path.partition('?')
     try:
         if method == 'GET' and path == '/health':
             return 200, {'ok': True}
+        if method == 'GET' and path == '/questions':
+            return 200, app.question_list((parse_qs(query).get('size') or [None])[0])
         handler = {'/answer': app.answer, '/chat': app.chat, '/event': app.event}.get(path)
         if handler is None:
             return 404, {'error': 'not found'}
@@ -289,7 +308,7 @@ class Handler:
         except OSError:
             pass
 
-    def read_and_dispatch(self) -> Tuple[int, Body]:
+    def read_and_dispatch(self) -> Tuple[int, Any]:
         line = self.rfile.readline(MAX_LINE + 1)
         parts = line.decode('latin-1').split()
         if len(parts) != 3 or len(line) > MAX_LINE:
@@ -313,7 +332,7 @@ class Handler:
                 return 400, {'error': 'transfer encoding not supported'}
         else:
             return 400, {'error': 'too many headers'}
-        method, target = parts[0], parts[1].split('?')[0]
+        method, target = parts[0], parts[1]
         if method == 'POST' and length is None:
             return 411, {'error': 'content length required'}
         if length is not None and length > MAX_BODY:

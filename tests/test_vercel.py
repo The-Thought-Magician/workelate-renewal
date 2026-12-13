@@ -75,6 +75,12 @@ class Hosted(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual({g: body[g] for g in GROUPS}, {g: expected[g] for g in GROUPS})
 
+    def test_questions_list_and_chat_by_question(self) -> None:
+        with mock.patch.dict(os.environ, {'RENEWAL_CHAT_KEY': KEY}):
+            status, rows, _ = call('/questions', QUERY_STRING='size=1000')
+            self.assertEqual((status, rows[0]['id'].startswith('x')), (200, True))
+            self.assertEqual(call('/chat', 'POST', {'size': '1000', 'question': QUESTION, 'message': 'Hi'})[0], 401)
+
     def test_event_is_always_off(self) -> None:
         with mock.patch.dict(os.environ, {'RENEWAL_EVENT_TOKEN': 'secret'}):
             status, _, _ = call('/event', 'POST', {'size': '1000', 'table': 'chat', 'record': {}}, {'Authorization': 'Bearer secret'})
