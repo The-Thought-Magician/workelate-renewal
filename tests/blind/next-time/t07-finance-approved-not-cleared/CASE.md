@@ -1,0 +1,2 @@
+- `a` (x796bf7df5f3b, 2026-12-14T16:12+05:30): Finance says approved, not cleared: cleared false, request_hold. Rule: 'Finance must say cleared'.
+AMBIGUOUS: For a Finance sign-off whose decision is not 'cleared', the GUIDE says 'find the latest sign-off by each officer ... Return sign-off IDs, or null'. Reading A (used): return the id regardless of decision, cleared false. Reading B: finance null. A is used because the id is the latest sign-off and 'cleared' is a separate boolean.

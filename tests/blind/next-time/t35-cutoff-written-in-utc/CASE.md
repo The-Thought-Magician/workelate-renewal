@@ -1,0 +1,2 @@
+- `a` (x28659ad42b2d, 2026-12-14T12:29+00:00): 12:29 UTC is 17:59 IST: not yet expired.
+- `b` (x444e355f4047, 2026-12-14T12:30+00:00): 12:30 UTC is exactly the 18:00 IST cut-off: expired, escalate, no live reminder so none. Rule: 'Parse the offsets'; 'expired at the supplier cut-off'.

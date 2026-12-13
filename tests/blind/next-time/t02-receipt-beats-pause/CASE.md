@@ -1,0 +1,1 @@
+- `a` (xeb7adfb2f654, 2026-12-14T16:12+05:30): Valid receipt (16:10 IST, written in UTC) plus a pause: closed wins. Delivered after the 16:00 promise so late. No reminder row, so none. Rule: table order 'Valid receipt exists -> closed' is first; 'After a receipt ... set ring to null'.

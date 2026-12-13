@@ -1,0 +1,1 @@
+- `a` (xd61b80b70116, 2026-12-14T16:12+05:30): Pause plus both valid approvals (VP approved, Finance cleared, under limits): pause_contact outranks review_price. Rule: table order rows 3 and 4.

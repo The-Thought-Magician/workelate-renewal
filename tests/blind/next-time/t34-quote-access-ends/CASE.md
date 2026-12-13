@@ -1,0 +1,2 @@
+- `a` (x6c94274029fc, 2026-12-14T16:11+05:30): Revision 3 is still eligible one minute before its access_ends; highest revision wins.
+- `b` (xdfbdfe986b05, 2026-12-14T16:12+05:30): Exactly at access_ends the quote is blocked even though its email remains; the next eligible is revision 2 (annual 4,224,000, increase 384,000, 1000 bps, year-one 4,274,000). Rule: 'Block a quote at access_ends'; 'Choose the highest eligible revision'.

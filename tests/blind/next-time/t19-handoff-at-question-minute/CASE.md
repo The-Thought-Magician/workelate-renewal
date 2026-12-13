@@ -1,0 +1,1 @@
+- `a` (x4fcb3f815c92, 2026-12-14T16:12+05:30): Accepted handoff recorded exactly at the question instant: backup is owner; the open reminder still names the old owner: replace. Rule: 'accepted handoff at the time in question'; 'replace otherwise'.

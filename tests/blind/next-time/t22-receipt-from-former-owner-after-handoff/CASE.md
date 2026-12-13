@@ -1,0 +1,1 @@
+- `a` (x1c512c67302b, 2026-12-14T16:12+05:30): After the 16:00 handoff Rohan is no longer owner and is not the lead, so his 16:05 hold is not a receipt. Rule: 'delivered from the then-owner or lead'.

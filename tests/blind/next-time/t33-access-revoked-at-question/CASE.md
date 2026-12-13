@@ -1,0 +1,3 @@
+- `a` (xf661e62b8659, 2026-12-14T16:11+05:30): Revocation not yet recorded: lead is authorised.
+- `b` (xaf35788680a2, 2026-12-14T16:12+05:30): Revocation recorded exactly at the question minute: access ended (exclusive), all five groups null. Rule: 'Without a current grant return null for all five groups'; 'revocations ... are exclusive'.
+- `c` (x9dfdd9c24213, 2026-12-14T16:11+05:30): The owner has no grant row at all: all null (the lead's grant does not transfer).

@@ -1,0 +1,1 @@
+- `a` (xb7146a53c8b9, 2026-12-14T16:12+05:30): Only Finance cleared; VP never signed: not cleared, so default request_hold. Rule: 'Both votes are required for cleared'.

@@ -1,0 +1,1 @@
+- `a` (x6e73b53be94e, 2026-12-14T16:12+05:30): Reminder row recorded at exactly 10:42 UTC = 16:12 IST: included. Rule: 'Read only records available by question time, including that instant.'

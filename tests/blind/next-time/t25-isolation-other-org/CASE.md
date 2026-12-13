@@ -1,0 +1,1 @@
+- `a` (xbf107d6bdfa3, 2026-12-14T16:12+05:30): Another org has the same task id, room id, lot, emails, staff ids with a receipt, pause, handoff, reminder, sign-offs, stricter policy and a higher quote revision. None may enter the answer. Rule: 'All subsequent records must belong to the same org and room'; 'Never let another organisation's data ... enter the answer'.

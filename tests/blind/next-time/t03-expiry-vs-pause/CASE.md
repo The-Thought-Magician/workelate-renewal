@@ -1,0 +1,2 @@
+- `a` (x82984dde55b5, 2026-12-14T17:59+05:30): One minute before cut-off, no receipt, pause: pause_contact; open reminder matches owner and 15:45 so keep. Rule: 'overdue' before cut-off; 'keep if the owner and reminder time already match'.
+- `b` (x0c21586c019a, 2026-12-14T18:00+05:30): Exactly at cut-off the booking window is closed (exclusive): expired, escalate beats pause, ring null, live reminder cancelled. Rule: 'expired at the supplier cut-off'; 'No receipt by cut-off -> escalate'; 'After a receipt or expiry ... cancel a live reminder'.

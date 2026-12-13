@@ -1,0 +1,1 @@
+- `a` (x1aa6dae926f4, 2026-12-14T18:30+05:30): A message delivered exactly at the cut-off is not a receipt (strictly before). State expired, escalate. Latest reminder row is closed so nothing to cancel: none. Rule: 'until strictly before the cut-off'; 'the booking cut-off [is] exclusive'.

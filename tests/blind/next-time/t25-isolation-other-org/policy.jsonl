@@ -1,0 +1,3 @@
+{"id":"x0997b28d3255","org":"KB","room":"roomkb01","at":"2026-12-02T09:00+05:30","vp":"xee6a99c050ed","finance":"xb76049e61518","max_bps":900,"year_one_limit":4000000,"note":"Old delegation."}
+{"id":"x74ef61e72899","org":"KB","room":"roomkb01","at":"2026-12-10T09:00+05:30","vp":"xee6a99c050ed","finance":"xb76049e61518","max_bps":1500,"year_one_limit":5000000,"note":"Route any increase above either limit to the VP for an explicit exception. A Finance release is still required."}
+{"id":"x5958afae35ad","org":"KC","room":"roomkb01","at":"2026-12-13T09:00+05:30","vp":"xee6a99c050ed","finance":"xb76049e61518","max_bps":100,"year_one_limit":1000,"note":"Route any increase above either limit to the VP for an explicit exception. A Finance release is still required."}

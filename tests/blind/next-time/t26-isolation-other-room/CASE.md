@@ -1,0 +1,1 @@
+- `a` (x1a3fc7a1d8d4, 2026-12-14T16:12+05:30): Same org, a different room carries a receipt, pause, handoff, reminder, sign-offs, stricter policy and a higher quote. All ignored. Rule: 'All subsequent records must belong to the same org and room'.

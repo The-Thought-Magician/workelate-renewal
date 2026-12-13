@@ -1,0 +1,1 @@
+- `a` (x898e4dd2e053, 2026-12-14T16:12+05:30): VP paused at 15:00, a non-VP also wrote a pause, the VP later wrote a resume at 15:30 IST, and a VP pause on another task is the newest overall. Instruction is the later VP message on this task; not paused. Rule: 'paused until a later instruction from the same VP on the same task replaces it'.

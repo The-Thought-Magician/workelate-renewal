@@ -1,0 +1,2 @@
+- `a` (x65372dada772, 2026-12-14T15:30+05:30): Before the promise, no receipt, no pause, no approvals, no reminder row: default request_hold, create, ring = promise minus 15 min in the future. Rule: 'All other open cases -> request_hold'; 'Use create if none is live'.
+- `b` (xb65f5910bc37, 2026-12-14T16:12+05:30): After the promise but before cut-off the ring stays at the original promise minus 15 minutes, even though it has passed. Rule: 'If it has passed, surface the outstanding reminder immediately while preserving its timestamp.'
