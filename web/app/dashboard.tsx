@@ -12,7 +12,8 @@ import { TaskStrip } from '@/components/task-strip';
 import { Timeline } from '@/components/timeline';
 import { useReducedMotion } from '@/components/use-motion';
 import { Skeleton } from '@/components/ui/skeleton';
-import { hasAccess, namesFrom, priorStop } from '@/lib/answer';
+import { rolesOf } from '@/lib/role';
+import { defaultStop, hasAccess, namesFrom, priorStop, rejectedById } from '@/lib/answer';
 import { getJson, postJson } from '@/lib/client';
 import { istStamp } from '@/lib/format';
 import { headlineChanges } from '@/lib/story';
@@ -90,10 +91,20 @@ export default function Dashboard() {
     [questions, task],
   );
 
+  const auto = useRef(true);
   useEffect(() => {
+    auto.current = true;
     setQid(stopRows[0]?.id ?? '');
     setPlaying(false);
   }, [stopRows]);
+
+  useEffect(() => {
+    if (!auto.current) return;
+    const id = defaultStop(stopRows, answers);
+    if (id === undefined) return;
+    auto.current = false;
+    setQid(id);
+  }, [stopRows, answers]);
 
   useEffect(() => {
     for (const s of stopRows) {
@@ -122,6 +133,8 @@ export default function Dashboard() {
   const prior = priorStop(stopRows, answers, qid);
   const before = prior ? answers.get(prior.id) ?? null : null;
   const failure = failures.get(qid);
+  const rejected = useMemo(() => rejectedById(answer), [answer]);
+  const roles = useMemo(() => rolesOf(answer, timelines.get(qid)?.records), [answer, timelines, qid]);
 
   const stops = useMemo<TimelineStop[]>(
     () => stopRows.map((s) => ({ id: s.id, at: s.at, viewer: s.viewer, name: names.get(s.viewer) ?? s.asker_name ?? null, allowed: !answers.has(s.id) || hasAccess(answers.get(s.id)) })),
@@ -153,6 +166,7 @@ export default function Dashboard() {
   );
 
   const step = (by: -1 | 1) => {
+    auto.current = false;
     setPlaying(false);
     move(by);
   };
@@ -169,6 +183,7 @@ export default function Dashboard() {
 
   const togglePlay = () => {
     if (playing) return setPlaying(false);
+    auto.current = false;
     if (stopRows.length && qid === stopRows[stopRows.length - 1].id) setQid(stopRows[0].id);
     setPlaying(true);
   };
@@ -180,6 +195,7 @@ export default function Dashboard() {
         setPaletteOpen((o) => !o);
       } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !typing(e.target) && !document.querySelector('[role="dialog"]')) {
         e.preventDefault();
+        auto.current = false;
         setPlaying(false);
         move(e.key === 'ArrowLeft' ? -1 : 1);
       } else if (e.key === 'Escape') {
@@ -195,7 +211,7 @@ export default function Dashboard() {
   return (
     <div className="min-h-dvh bg-background">
       <Header size={size} onSize={setSize} onSearch={() => setPaletteOpen(true)} chatOpen={chatOpen} onAsk={() => setChatOpen((o) => !o)} />
-      <RecordProvider size={size} question={qid}>
+      <RecordProvider size={size} question={qid} rejected={rejected} roles={roles}>
         <PeopleProvider names={names}>
           <main className="mx-auto flex w-full min-w-0 max-w-[1800px] flex-col gap-5 px-3 py-5 sm:px-6 lg:px-8">
             <TaskStrip task={chosen} count={tasks?.length ?? 0} onPick={() => setPaletteOpen(true)} />
@@ -204,6 +220,7 @@ export default function Dashboard() {
                 records={timeline?.records ?? []}
                 viewed={viewed}
                 fresh={fresh}
+                roles={roles}
                 stops={stops}
                 selected={qid}
                 promise={timeline?.markers.promise_due ?? chosen?.due ?? null}
@@ -212,6 +229,7 @@ export default function Dashboard() {
                 count={timeline?.count ?? 0}
                 playing={playing}
                 onSelect={(id) => {
+                  auto.current = false;
                   setPlaying(false);
                   setQid(id);
                 }}

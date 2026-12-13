@@ -14,13 +14,13 @@ export type Axis = { start: number; end: number; ticks: number[] };
 
 const QUARTER = HOUR / 4;
 
-/** From the earliest record within three hours before the first stop (never later than half an hour before the promise) to half an hour after the last stop or cut-off. */
+/** From the earliest record within three hours before the first stop (never later than half an hour before the promise) to a quarter hour after the last stop or cut-off. */
 export function axisOf(stops: readonly TimelineStop[], promise: string | null, cutoff: string | null, records: readonly TimelineRecord[] = []): Axis {
   const times = stops.map((s) => ms(s.at));
   const first = times.length ? Math.min(...times) : promise ? ms(promise) : Date.now();
   const late = [...times, ...(cutoff ? [ms(cutoff)] : [])];
   const last = late.length ? Math.max(...late) : first;
-  const end = ceilTo(last + HALF, QUARTER);
+  const end = ceilTo(last + QUARTER, QUARTER);
   const near = records.map((r) => ms(r.at)).filter((t) => t >= first - 3 * HOUR && t <= end);
   let start = near.length ? floorTo(Math.min(...near), QUARTER) : floorTo(first - 2 * HOUR, HOUR);
   if (promise) start = Math.min(start, floorTo(ms(promise) - HALF, QUARTER));
@@ -34,19 +34,48 @@ export const pct = (t: number, axis: Axis): number => ((t - axis.start) / (axis.
 
 export type Placed<T> = { item: T; x: number; row: number };
 
-/** Left to right, each item goes into the first row where it clears the one before by `gap` pixels. */
-export function pack<T>(items: readonly { item: T; at: number }[], axis: Axis, width: number, gap: number): { placed: Placed<T>[]; rows: number } {
+/** Left to right, each item goes into the first row where it clears the one before by `gap` pixels. `edge` keeps an item's centre that many pixels inside both ends. */
+export function pack<T>(items: readonly { item: T; at: number }[], axis: Axis, width: number, gap: number, edge = 0): { placed: Placed<T>[]; rows: number } {
   const sorted = [...items].sort((a, b) => a.at - b.at);
   const edges: number[] = [];
   const placed = sorted.map(({ item, at }) => {
-    const x = (pct(at, axis) / 100) * width;
-    let row = edges.findIndex((edge) => x - edge >= gap);
+    const x = Math.min(Math.max((pct(at, axis) / 100) * width, Math.min(edge, width / 2)), Math.max(width - edge, width / 2));
+    let row = edges.findIndex((e) => x - e >= gap);
     if (row < 0) row = edges.length;
     edges[row] = x;
-    return { item, x: pct(at, axis), row };
+    return { item, x: width > 0 ? (x / width) * 100 : 0, row };
   });
   return { placed, rows: Math.max(edges.length, 1) };
 }
+
+export type LabelBox = { key: string; left: number; row: number };
+
+/** Pixel width a label needs, from its text. */
+export const labelWidth = (text: string, perChar = 10, pad = 8): number => Math.ceil(text.length * perChar + pad);
+
+/**
+ * Lays out labels that point at a line `at` pixels from the left: after the line, or before it when there is no room on the right.
+ * Every label stays inside 0..width, and labels that would touch move to the next row down.
+ */
+export function placeLabels(items: readonly { key: string; at: number; w: number }[], width: number, gap = 8): { boxes: LabelBox[]; rows: number } {
+  const lefts = items.map((i) => {
+    const after = i.at + gap;
+    const left = after + i.w <= width ? after : i.at - gap - i.w;
+    return { ...i, left: Math.min(Math.max(left, 0), Math.max(width - i.w, 0)) };
+  });
+  lefts.sort((a, b) => a.left - b.left);
+  const ends: number[] = [];
+  const boxes = lefts.map((i) => {
+    let row = ends.findIndex((end) => i.left - end >= gap);
+    if (row < 0) row = ends.length;
+    ends[row] = i.left + i.w;
+    return { key: i.key, left: i.left, row };
+  });
+  return { boxes, rows: Math.max(ends.length, 1) };
+}
+
+/** Left edge in pixels for a label centred on `at`, kept inside 0..width. */
+export const centredLeft = (at: number, w: number, width: number): number => Math.min(Math.max(at - w / 2, 0), Math.max(width - w, 0));
 
 export type Split = { inside: TimelineRecord[]; before: number; after: number };
 

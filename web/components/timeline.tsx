@@ -5,9 +5,10 @@ import { Bell, ChevronLeft, ChevronRight, EyeOff, FileText, KeyRound, ListChecks
 import { useOpenRecord } from '@/components/record';
 import { useReducedMotion, useWidth } from '@/components/use-motion';
 import { Button } from '@/components/ui/button';
+import { ROLE_LABEL, ROLE_RING, type Role } from '@/lib/role';
 import { istClock } from '@/lib/format';
 import { LANES, type TimelineRecord, type TimelineStop } from '@/lib/types';
-import { LANE_LABEL, axisOf, ms, pack, pct, splitLane, standing, stopLabel, tickLabel, type Axis, type Standing } from '@/lib/timeline';
+import { LANE_LABEL, axisOf, centredLeft, labelWidth, ms, pack, pct, placeLabels, splitLane, standing, stopLabel, tickLabel, type Axis, type Standing } from '@/lib/timeline';
 import { cn } from '@/lib/utils';
 
 const ICON: Record<string, LucideIcon> = {
@@ -38,7 +39,9 @@ const STANDING_WORD: Record<Standing, string> = {
   access: 'hidden: the asker has no access',
   'not in force': 'recorded but not yet in force',
 };
+const LABEL_W = 112;
 const DOT = 28;
+const TICK_W = 40;
 const ROW = 32;
 const STOP_W = 84;
 const STOP_H = 54;
@@ -61,6 +64,7 @@ type Props = {
   records: TimelineRecord[];
   viewed: ReadonlyMap<string, TimelineRecord> | undefined;
   fresh: ReadonlySet<string>;
+  roles: ReadonlyMap<string, Role>;
   stops: TimelineStop[];
   selected: string;
   promise: string | null;
@@ -73,7 +77,7 @@ type Props = {
   onPlay: () => void;
 };
 
-export function Timeline({ records, viewed, fresh, stops, selected, promise, cutoff, names, count, playing, onSelect, onStep, onPlay }: Props) {
+export function Timeline({ records, viewed, fresh, roles, stops, selected, promise, cutoff, names, count, playing, onSelect, onStep, onPlay }: Props) {
   const axis = axisOf(stops, promise, cutoff, records);
   const track = useRef<HTMLDivElement>(null);
   const band = useRef<HTMLDivElement>(null);
@@ -88,12 +92,13 @@ export function Timeline({ records, viewed, fresh, stops, selected, promise, cut
     axis,
     width,
     STOP_W + 6,
+    STOP_W / 2,
   );
   const selectedAt = current ? pct(ms(current.at), axis) : null;
   useEffect(() => {
     const el = band.current;
     if (!el || selectedAt === null) return;
-    const left = 112 + (selectedAt / 100) * (el.scrollWidth - 112) - el.clientWidth / 2;
+    const left = LABEL_W + (selectedAt / 100) * (el.scrollWidth - LABEL_W) - el.clientWidth / 2;
     el.scrollTo({ left: Math.max(left, 0), behavior: reduced ? 'auto' : 'smooth' });
   }, [selectedAt, reduced]);
   const outside = records.filter((r) => ms(r.at) < axis.start || ms(r.at) > axis.end).length;
@@ -117,14 +122,13 @@ export function Timeline({ records, viewed, fresh, stops, selected, promise, cut
       </div>
 
       <div ref={band} className="overflow-x-auto overflow-y-visible pb-2" data-testid="timeline-scroll">
-        <div className="relative min-w-[60rem]">
+        <div className="relative min-w-[40rem] lg:min-w-0">
           <div className="flex">
             <div className="sticky left-0 z-20 w-28 shrink-0 bg-card" />
             <div ref={track} className="relative h-[4.25rem] min-w-0 flex-1">
-              <Marker axis={axis} at={promise} label="Promise due" />
-              <Marker axis={axis} at={cutoff} label="Cut-off" />
+              <Markers axis={axis} width={width} promise={promise} cutoff={cutoff} />
               {axis.ticks.map((t) => (
-                <span key={t} className={cn('absolute bottom-0 text-sm tabular-nums text-muted-foreground', t === axis.start ? 'pl-1' : '-translate-x-1/2')} style={{ left: `${pct(t, axis)}%` }}>
+                <span key={t} className="absolute bottom-0 whitespace-nowrap text-sm tabular-nums text-muted-foreground" style={{ left: centredLeft((pct(t, axis) / 100) * width, TICK_W, width) }}>
                   {tickLabel(t)}
                 </span>
               ))}
@@ -166,7 +170,7 @@ export function Timeline({ records, viewed, fresh, stops, selected, promise, cut
 
             {LANES.map((lane) => {
               const split = splitLane(records, lane, axis);
-              const { placed, rows } = pack(split.inside.map((r) => ({ item: r, at: ms(r.at) })), axis, width, DOT + 2);
+              const { placed, rows } = pack(split.inside.map((r) => ({ item: r, at: ms(r.at) })), axis, width, DOT + 2, DOT / 2);
               return (
                 <div key={lane} className="flex border-t" role="group" aria-label={`${LANE_LABEL[lane]} lane`}>
                   <div className="sticky left-0 z-20 flex w-28 shrink-0 flex-col justify-center bg-card pr-2">
@@ -192,20 +196,22 @@ export function Timeline({ records, viewed, fresh, stops, selected, promise, cut
                           <button
                             type="button"
                             onClick={() => open(r.id)}
-                            aria-label={`${r.summary}${st === 'visible' ? '' : `, ${STANDING_WORD[st]}`}`}
+                            aria-label={`${r.summary}${st === 'visible' ? (roles.has(r.id) ? `, ${ROLE_LABEL[roles.get(r.id)!].toLowerCase()}` : '') : `, ${STANDING_WORD[st]}`}`}
                             aria-describedby={showTip ? 'timeline-tip' : undefined}
                             data-record={r.id}
                             data-standing={st}
+                            data-role={st === 'visible' ? roles.get(r.id) : undefined}
                             className={cn(
                               'flex items-center justify-center rounded-full border-2 transition-colors',
                               dotStyle(st),
+                              st === 'visible' && roles.has(r.id) && ROLE_RING[roles.get(r.id)!],
                               fresh.has(r.id) && st === 'visible' && !reduced && 'anim-pop',
                             )}
                             style={{ width: DOT, height: DOT, backgroundImage: st === 'access' ? HATCH : undefined }}
                           >
                             <Icon className="size-3.5" aria-hidden="true" />
                           </button>
-                          {showTip ? <Tip record={r} standing={st} at={x} /> : null}
+                          {showTip ? <Tip record={r} standing={st} at={x} role={roles.get(r.id)} /> : null}
                         </div>
                       );
                     })}
@@ -222,18 +228,26 @@ export function Timeline({ records, viewed, fresh, stops, selected, promise, cut
   );
 }
 
-function Marker({ axis, at, label }: { axis: Axis; at: string | null; label: string }) {
-  if (!at) return null;
-  const x = pct(ms(at), axis);
-  if (x < 0 || x > 100) return null;
-  const right = x > 72;
+function Markers({ axis, width, promise, cutoff }: { axis: Axis; width: number; promise: string | null; cutoff: string | null }) {
+  const items = [
+    { key: 'Promise due', at: promise },
+    { key: 'Cut-off', at: cutoff },
+  ].flatMap((m) => {
+    if (!m.at) return [];
+    const x = pct(ms(m.at), axis);
+    if (x < 0 || x > 100) return [];
+    const text = `${m.key} ${istClock(m.at)}`;
+    return [{ key: text, at: (x / 100) * width, w: labelWidth(text) }];
+  });
+  const { boxes } = placeLabels(items, width);
   return (
-    <span
-      className={cn('absolute top-0 whitespace-nowrap text-sm font-semibold text-primary', right ? '-translate-x-full pr-2' : 'pl-2')}
-      style={{ left: `${x}%` }}
-    >
-      {label} {istClock(at)}
-    </span>
+    <>
+      {boxes.map((b) => (
+        <span key={b.key} className="absolute whitespace-nowrap text-sm font-semibold text-primary" style={{ left: b.left, top: b.row * 24 }}>
+          {b.key}
+        </span>
+      ))}
+    </>
   );
 }
 
@@ -258,12 +272,12 @@ function Overlay({ axis, promise, cutoff, stopAt }: { axis: Axis; promise: strin
   );
 }
 
-function Tip({ record, standing: st, at }: { record: TimelineRecord; standing: Standing; at: number }) {
+function Tip({ record, standing: st, at, role }: { record: TimelineRecord; standing: Standing; at: number; role: Role | undefined }) {
   const align = at < 18 ? 'left-0' : at > 82 ? 'right-0' : 'left-1/2 -translate-x-1/2';
   return (
     <div id="timeline-tip" role="tooltip" className={cn('absolute bottom-full z-50 mb-2 w-72 rounded-lg border bg-card p-3 text-sm leading-snug text-card-foreground shadow-lg', align)}>
       <p className="m-0 mb-1 text-xs font-medium text-muted-foreground">
-        {TABLE_WORD[record.table] ?? record.table}, {istClock(record.at)} IST, {STANDING_WORD[st]}
+        {TABLE_WORD[record.table] ?? record.table}, {istClock(record.at)} IST, {STANDING_WORD[st]}{st === 'visible' && role ? `, ${ROLE_LABEL[role].toLowerCase()}` : ''}
       </p>
       <p className="m-0">{record.summary}</p>
     </div>
@@ -278,6 +292,9 @@ function Legend({ outside, start, end }: { outside: number; start: number; end: 
       <li className="flex items-center gap-1.5">{sample(dotStyle('future'))}Not yet visible</li>
       <li className="flex items-center gap-1.5">{sample(dotStyle('access'), { backgroundImage: HATCH })}Hidden: no access</li>
       <li className="flex items-center gap-1.5">{sample(dotStyle('not in force'))}Recorded, not in force</li>
+      <li className="flex items-center gap-1.5">{sample(ROLE_RING.used)}{ROLE_LABEL.used}</li>
+      <li className="flex items-center gap-1.5">{sample(ROLE_RING.other)}{ROLE_LABEL.other}</li>
+      <li className="flex items-center gap-1.5">{sample(ROLE_RING.rejected)}{ROLE_LABEL.rejected}</li>
       <li className="flex items-center gap-1.5"><span className="inline-block h-4 w-0 border-l-2 border-dashed border-primary" aria-hidden="true" />Promise due</li>
       <li className="flex items-center gap-1.5"><span className="inline-block h-4 w-0 border-l-2 border-primary" aria-hidden="true" />Cut-off</li>
       {outside ? <li>{outside} records fall outside {tickLabel(start)} to {tickLabel(end)}</li> : null}
