@@ -164,7 +164,7 @@ class FactTests(Scratch):
                      'Offer annual charge: INR 58,08,000 (quote xd45d4a1e193d, letter x644f190f879f)',
                      'Real increase over the current charge: INR 5,28,000 a year (quote xd45d4a1e193d)',
                      'Real increase as a rate: 10% (1000 bps) (quote xd45d4a1e193d)',
-                     "Supplier's claimed rise: 8% (mail x644f190f879f, x9ddeff7899ad); it is lower than the real rise",
+                     "Supplier's claimed rise: 8% (mail x644f190f879f, x9ddeff7899ad); it leaves out the mandatory Dispatch line; the real rise is 10%",
                      'Reminder x414554e45b39: keep, ring 14 Dec 15:15 IST',
                      'HOLD receipt: none'):
             self.assertIn(line, text)

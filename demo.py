@@ -82,8 +82,9 @@ def owner_lines(out: Dict[str, Any], org: str, store: Any) -> List[str]:
     follow = out['followup']
     if follow is None:
         return []
-    why = ('accepted handoff %s' % follow['handoff']) if follow['handoff'] else 'the task owner, no accepted handoff'
-    lines = ['2. Who is responsible now?', '   %s, by %s.' % (person(store, org, follow['owner']), why)]
+    who = person(store, org, follow['owner'])
+    line = '%s, through accepted handoff %s.' % (who, follow['handoff']) if follow['handoff'] else '%s, the task owner; no handoff has been accepted.' % who
+    lines = ['2. Who is responsible now?', '   ' + line]
     if any(r['table'] == 'handoffs' and r['reason'].startswith('handoff only') for r in out['rejected']['followup']):
         lines.append('   A proposed handoff changes nothing until it is accepted.')
     return lines
@@ -137,23 +138,16 @@ def claim_lines(claims: List[Dict[str, Any]], v: Any, store: Any) -> List[str]:
 
 
 def wrong_claim(out: Dict[str, Any], v: Any) -> Optional[Tuple[str, str]]:
-    from renewal.text import yearly
-    price, terms = out['price'], out['agreement']
+    price = out['price']
     if price is None:
         return None
     wrong = [c for c in out['claims'] if c['from_supplier'] and c['relation'] != 'same']
     if not wrong:
         return None
     claim = next((c for c in wrong if c['id'] == price['letter']), wrong[-1])
-    bps = round(claim['percent'] * 100)
     shown = points(claim['percent'])
     real = 'the real increase is %s (%d bps)' % (points(price['bps'] / 100), price['bps'])
-    doc = lookup(v, 'documents', price['quote'])
-    fleet = yearly(doc['text'], 'fleet', doc['id'])
-    options = [(fleet - terms['current'], terms['current'], 'leaves out the mandatory Dispatch line'),
-               (price['annual'] - terms['original'], terms['original'], "ignores the signed riders already in today's charge"),
-               (price['year_one'] - terms['current'], terms['current'], 'includes the one-time mobilisation')]
-    why = next((text for top, base, text in options if base and abs(round(10000 * top / base) - bps) <= 5), None)
+    why = claim['reason']
     if why is None:
         return claim['id'], 'the supplier states %s, but %s.' % (shown, real)
     return claim['id'], '%s %s; %s.' % (shown, why, real)
