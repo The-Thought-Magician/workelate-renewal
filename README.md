@@ -52,10 +52,11 @@ Deploy from the repo root.
 | --- | --- | --- |
 | `GET /health` | Public | Returns `{"ok": true}`. |
 | `GET /questions?size=1000` or `10000` | Public | Returns every question of that size as `{id, org, viewer, task, at, text, task_title, asker_name}` in file order; the title and the asker's staff name are null when unknown. It makes no model call. |
-| `GET /tasks?size=1000` or `10000` | Public | Returns one `{id, org, title, owner_name, due, questions}` per task that has questions. It makes no model call. |
+| `GET /tasks?size=1000` or `10000` | Public | Returns one `{id, org, title, owner_name, due, questions, lot, desk, city, outcome}` per task that has questions; `outcome` is `{reserved, state, action}` at the task's last question, and `city` is null when the agreement title names none. The outcomes are computed once per process. It makes no model call. |
 | `POST /answer` | Public | Returns the five groups, drafts, evidence and `people` (staff ID to name for the staff the answer names) and `approval_detail` (policy limits, quote revision, and each sign-off's signer and decision). Takes `question` (an id) or `org`, `viewer`, `task`, `at`. It makes no model call. |
 | `POST /chat` | Needs header `X-Renewal-Key` | Explains the answer in words with the model, then checks the text. Takes `question` or `org`, `viewer`, `task`, `at`, plus `message`. |
 | `POST /record` | Needs header `X-Renewal-Key` | Returns one record the question's viewer can see at the question's clock (or the name of a staff member the answer names), as `{ok, visible, table, record}`, or `{visible: false}`. Takes `size`, `question` and `id`. It makes no model call. |
+| `POST /timeline` | Needs header `X-Renewal-Key` | The owner's view of one task: every record of the task's room as `{id, table, lane, at, kind, summary, visible, why}` in time order (`visible` says whether the question's as-of View shows it; `why` is `future`, `not in force` or `access` when it does not), at most 300 rows with the full `count`, and `markers` `{promise_due, cutoff, stops}` where each stop is `{id, at, viewer, name, allowed}`. Lanes are `supplier`, `approvals`, `followup` and `reminders`. It includes records the asker cannot see. Takes `size` and `question`. It makes no model call. |
 | `POST /event` | Off | Always returns 403 when hosted. |
 
 Set these environment variables on Vercel:

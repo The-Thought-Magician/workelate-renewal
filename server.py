@@ -1,6 +1,6 @@
 """Minimal JSON HTTP server over the engine: python3 server.py [--port 8080] [--host 127.0.0.1].
 
-Routes: GET /health, GET /questions?size=1000|10000, GET /tasks?size=1000|10000; POST /answer, /chat, /record, /event. Only the two bundled data folders are reachable.
+Routes: GET /health, GET /questions?size=1000|10000, GET /tasks?size=1000|10000; POST /answer, /chat, /record, /timeline, /event. Only the two bundled data folders are reachable.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ from renewal import facts, guard, llm, tools
 from renewal.engine import GROUPS
 from renewal.fmt import clock_of
 from renewal.live import EVENT_TABLES, apply_event, open_state
-from renewal.load import stamp
+from renewal.load import format_time, parse_time, stamp
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
 SIZES = ('1000', '10000')
@@ -52,7 +52,7 @@ ID_TOKEN = re.compile(r'\b[a-z]{1,4}[0-9a-f]{12}\b')
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from typing import Any, Dict, List, Optional, Tuple
+    from typing import Any, Dict, List, Optional, Set, Tuple
 
     from renewal.live import State
 
@@ -99,6 +99,7 @@ class App:
         self.questions: Dict[str, Dict[str, Any]] = {}
         self.listed: Dict[str, List[Dict[str, Any]]] = {}
         self.summaries: Dict[str, List[Dict[str, Any]]] = {}
+        self.outcomes: Dict[str, Dict[Tuple[str, str], Dict[str, Any]]] = {}
         self.staff: 'OrderedDict[Tuple[str, str], List[str]]' = OrderedDict()
         self.limiter = Limiter(limit=int(os.environ.get('RENEWAL_RATE_LIMIT', RATE_LIMIT)))
         self.daily_usd = float(os.environ.get('RENEWAL_DAILY_USD', '1.0')) if daily_usd is None else daily_usd
@@ -155,11 +156,28 @@ class App:
             for q in questions:
                 counts[(q['org'], q['task'])] = counts.get((q['org'], q['task']), 0) + 1
             self.summaries[size] = [
-                {'id': task, 'org': org, 'title': (tasks.get((org, task)) or {}).get('title'),
-                 'owner_name': names.get((org, (tasks.get((org, task)) or {}).get('owner'))),
-                 'due': (tasks.get((org, task)) or {}).get('due'), 'questions': n}
+                dict({'id': task, 'org': org, 'title': (tasks.get((org, task)) or {}).get('title'),
+                      'owner_name': names.get((org, (tasks.get((org, task)) or {}).get('owner'))),
+                      'due': (tasks.get((org, task)) or {}).get('due'), 'questions': n}, **self.outcome_of(size, org, task))
                 for (org, task), n in counts.items()]
         return self.summaries[size]
+
+    def outcome_of(self, size: str, org: str, task: str) -> Dict[str, Any]:
+        """Lot, desk, city and the outcome at the task's last question, read through the View once per process."""
+        if size not in self.outcomes:
+            by_task: Dict[Tuple[str, str], List[Dict[str, Any]]] = {}
+            for q in sorted(self.question_list(size), key=lambda q: parse_time(q['at'])):
+                by_task.setdefault((q['org'], q['task']), []).append(q)
+            state = self.state(size)
+            self.outcomes[size] = {key: task_outcome(state, rows) for key, rows in by_task.items()}
+        return self.outcomes[size].get((org, task)) or task_outcome(self.state(size), [])
+
+    def timeline(self, body: Body) -> Body:
+        state = self.state(body.get('size'))
+        if not isinstance(body.get('question'), str):
+            raise BadRequest('question must be a string')
+        row = self.question(body['size'], body['question'])
+        return timeline_of(state, ctx_of(state, row), self.question_list(body['size']))
 
     def staff_of(self, size: str, ctx: tools.Ctx) -> List[str]:
         """The org's staff names for the guard, kept for the last STAFF_ORGS orgs."""
@@ -275,6 +293,10 @@ def summary_of(ctx: tools.Ctx, table: str, row: Dict[str, Any]) -> str:
         return 'Policy by VP %s and Finance %s, increase limit %g%%, %s' % (name(row['vp']), name(row['finance']), row['max_bps'] / 100, when)
     if table == 'reminders':
         return 'Reminder for %s, due %s, %s' % (name(row['owner']), clock(row['due']), row['status'])
+    if table == 'access':
+        return 'Access %s %s, %s' % ('granted to' if row['state'] == 'grant' else 'revoked from', name(row['viewer']), when)
+    if table == 'tasks':
+        return 'Task "%s", owner %s, due %s' % (first(row.get('title', '')), name(row.get('owner')), clock(row['due']))
     return table
 
 
@@ -312,6 +334,107 @@ def approval_detail(ctx: tools.Ctx) -> Optional[Dict[str, Any]]:
         signed[key] = {'by': vote['by'], 'name': who['name'] if who else None, 'decision': vote['decision']} if vote else None
     return {'max_bps': policy['max_bps'] if policy else None, 'year_one_limit': policy['year_one_limit'] if policy else None,
             'quote_revision': quote.get('revision') if quote else None, 'vp': signed['vp'], 'finance': signed['finance']}
+
+
+LANES = ('supplier', 'approvals', 'followup', 'reminders')
+TIMELINE_ROWS = 300
+
+
+def lane_of(table: str, row: Dict[str, Any], internal: Set[str], officers: Set[str]) -> str:
+    """The lane of a record: supplier traffic, approvals, follow-up actions or reminders."""
+    if table == 'documents':
+        return 'supplier'
+    if table in ('policy', 'signoffs'):
+        return 'approvals'
+    if table == 'reminders':
+        return 'reminders'
+    if table == 'chat':
+        return 'approvals' if row['writer'] in officers else 'followup'
+    if table == 'mail':
+        outgoing = row.get('delivery') != 'received'
+        if outgoing:
+            return 'followup'
+        return 'approvals' if str(row['sender']).lower() in internal else 'supplier'
+    return 'followup'
+
+
+def kind_of(table: str, row: Dict[str, Any]) -> str:
+    if table == 'chat':
+        return 'chat'
+    if table == 'tasks':
+        return 'task'
+    if table == 'policy':
+        return 'policy'
+    return str(row.get(tools.KIND_FIELD.get(table, ''), table))[:20]
+
+
+def timeline_of(state: State, ctx: tools.Ctx, questions: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Every record of the task's room as headers with whether the question's View shows it, plus the clock stops and marked times."""
+    from renewal.index import ROOM_TABLES
+    from renewal.view import in_force
+    if ctx.task is None:
+        raise BadRequest('unknown task')
+    view = ctx.live_view()
+    staff = state.index.rows('staff', (ctx.org, None))
+    internal = {str(r.get('email', '')).lower() for r in staff}
+    officers: Set[str] = set()
+    found: List[Tuple[int, str, int, Dict[str, Any]]] = [(ctx.task['at_s'], 'tasks', ctx.task['_n'], ctx.task)]
+    for table in ROOM_TABLES:
+        for row in view.store.rows(ctx.org, view.room, table):
+            found.append((row['at_s'], table, row['_n'], row))
+            if table == 'policy':
+                officers.update((row['vp'], row['finance']))
+    found.sort(key=lambda x: (x[0], x[1], x[2]))
+    records = []
+    for at_s, table, _, row in found[-TIMELINE_ROWS:]:
+        why = None
+        if not ctx.allowed:
+            why = 'access'
+        elif at_s > ctx.t:
+            why = 'future'
+        elif not in_force(view, row):
+            why = 'not in force'
+        records.append({'id': row['id'], 'table': table, 'lane': lane_of(table, row, internal, officers), 'at': format_time(at_s),
+                        'kind': kind_of(table, row), 'summary': summary_of(ctx, table, row), 'visible': why is None, 'why': why})
+    mine = sorted((q for q in questions if q['org'] == ctx.org and q['task'] == ctx.task_id), key=lambda q: (parse_time(q['at']), q['id']))
+    stops = []
+    contexts = {}
+    for q in mine:
+        other = tools.Ctx(state, ctx.org, q['viewer'], ctx.task_id, q['at'])
+        contexts[q['id']] = other
+        who = view.store.staff(ctx.org, q['viewer'])
+        stops.append({'id': q['id'], 'at': format_time(parse_time(q['at'])), 'viewer': q['viewer'], 'name': who['name'] if who else None, 'allowed': other.allowed})
+    cutoff, promise = None, format_time(ctx.task['due_s'])
+    for other in [ctx] + [contexts[q['id']] for q in reversed(mine)]:
+        if not other.allowed:
+            continue
+        out = other.explained()
+        cutoff = cutoff or (out['agreement'] or {}).get('cutoff')
+        if out['followup']:
+            promise = out['followup']['due']
+            break
+    return {'ok': True, 'task': ctx.task_id, 'at': format_time(ctx.t), 'count': len(found), 'records': records,
+            'markers': {'promise_due': promise, 'cutoff': cutoff, 'stops': stops}}
+
+
+def task_outcome(state: State, questions: List[Dict[str, Any]]) -> Dict[str, Any]:
+    """Lot, desk, city and the outcome of one task: the last question gives the outcome, the latest question with access the agreement."""
+    out: Dict[str, Any] = {'lot': None, 'desk': None, 'city': None, 'outcome': {'reserved': False, 'state': None, 'action': None}}
+    for position, q in enumerate(reversed(questions)):
+        ctx = ctx_of(state, q)
+        if not ctx.allowed:
+            continue
+        groups = ctx.groups()
+        terms, follow, action = groups['agreement'], groups['followup'], groups['next']
+        if position == 0:
+            out['outcome'] = {'reserved': bool(follow and follow['receipt']), 'state': follow and follow['state'], 'action': action and action['action']}
+        if terms:
+            out['lot'], out['desk'] = terms['lot'], terms['desk']
+            source = state.index.row('documents', ctx.org, terms['source'])
+            head = str((source or {}).get('title', '')).split(' / ')
+            out['city'] = head[0].strip() if len(head) > 1 else None
+            break
+    return out
 
 
 def people_of(ctx: tools.Ctx) -> Dict[str, str]:
@@ -402,7 +525,7 @@ def dispatch(app: App, method: str, path: str, body_bytes: bytes, ip: str, now: 
             return 200, app.task_list((parse_qs(query).get('size') or [None])[0])
         if method == 'GET' and path == '/questions':
             return 200, app.question_list((parse_qs(query).get('size') or [None])[0])
-        handler = {'/answer': app.answer, '/chat': app.chat, '/record': app.record, '/event': app.event}.get(path)
+        handler = {'/answer': app.answer, '/chat': app.chat, '/record': app.record, '/timeline': app.timeline, '/event': app.event}.get(path)
         if handler is None:
             return 404, {'error': 'not found'}
         if method != 'POST':
@@ -411,7 +534,7 @@ def dispatch(app: App, method: str, path: str, body_bytes: bytes, ip: str, now: 
             refused = 403 if app.hosted else authorized(auth)
             if refused:
                 return refused, {'error': 'events are disabled' if refused == 403 else 'unauthorized'}
-        if path in ('/chat', '/record') and app.hosted:
+        if path in ('/chat', '/record', '/timeline') and app.hosted:
             refused = chat_authorized(chat_key)
             if refused:
                 return refused, {'error': path[1:] + ' is disabled' if refused == 403 else 'unauthorized'}
