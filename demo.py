@@ -5,7 +5,7 @@ import json
 import os
 import sys
 
-from renewal.fmt import clock_of, inr
+from renewal.fmt import ACTIONS, clock_of, inr, reminder_text
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -18,20 +18,6 @@ USAGE = ('usage: demo.py FOLDER --question QID | --replay TASK | --duplicate QID
          '  --update EVENT.json TABLE  apply a new event the same way and show the changed answers')
 ROOT = os.path.dirname(os.path.abspath(__file__))
 HEADLINE = 'WorkElate renewal assistant. SIMULATION: nothing is sent, booked or created.'
-ACTIONS = {
-    'closed': 'Closed. The temporary reservation is complete. Price remains a separate issue.',
-    'escalate': 'Escalate. The cut-off passed without a valid request: flag the missed window internally and do not claim the buses are secured.',
-    'pause_contact': 'Pause contact. The VP has paused supplier contact: ask the owner to resolve the pause internally.',
-    'review_price': 'Review price. Both approvals are in: show the approved figures for human review. The reservation is still open.',
-    'request_hold': 'Request hold. Prepare a capacity-only request to the booking desk and keep time for a decision on price.',
-}
-REMINDERS = {
-    'create': 'create the one reminder for this task',
-    'replace': 'replace the earlier reminder, which has another owner or time',
-    'keep': 'keep the existing reminder, it already matches',
-    'cancel': 'cancel the live reminder',
-    'none': 'no reminder needed',
-}
 SECTIONS = {'agreement': 'agreement', 'price': 'price', 'approval': 'approvals', 'followup': 'follow-up', 'next': 'action and reminder'}
 
 
@@ -93,7 +79,8 @@ def owner_lines(out: Dict[str, Any], org: str, store: Any) -> List[str]:
 def price_lines(out: Dict[str, Any], v: Any, store: Any) -> List[str]:
     terms, price = out['agreement'], out['price']
     lines = ['3. What is the real increase?',
-             '   Original annual charge %s; current annual charge %s with %d rider(s).' % (inr(terms['original']), inr(terms['current']), len(terms['riders']))]
+             '   Original annual charge %s; current annual charge %s with %d %s.' % (
+                 inr(terms['original']), inr(terms['current']), len(terms['riders']), 'rider' if len(terms['riders']) == 1 else 'riders')]
     if price is None:
         return lines + ['   No eligible quote: no issued, effective quote on this lot came in a received mail from the supplier sender.']
     doc = lookup(v, 'documents', price['quote'])
@@ -183,7 +170,7 @@ def next_lines(out: Dict[str, Any], store: Any, question: Dict[str, Any]) -> Tup
     if action is None:
         return ['5. What to do next?', '   Nothing can be proposed: the agreement text is incomplete.'], []
     lines = ['5. What to do next?', '   ' + ACTIONS[action['action']],
-             '   Reminder: %s%s.' % (REMINDERS[action['reminder']], ', ring %s' % clock_of(action['ring']) if action['ring'] else '')]
+             '   Reminder: %s.' % reminder_text(action['reminder'], action['ring'])]
     drafts = []
     owner = (store.staff(question['org'], follow['owner']) or {}).get('name', follow['owner'])
     if action['reminder'] in ('create', 'replace', 'keep'):

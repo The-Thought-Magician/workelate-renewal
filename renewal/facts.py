@@ -4,21 +4,19 @@ from __future__ import annotations
 import re
 from collections import namedtuple
 
-from .fmt import clock_of, inr
+from .fmt import ACTIONS, clock_of, inr, reminder_text
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from typing import Any, Dict, Iterable, List, Set
+    from typing import Any, Dict, Iterable, List, Optional, Set, Tuple
 
     Results = Dict[str, Dict[str, Any]]
 
-Fact = namedtuple('Fact', 'line keys')
+Fact = namedtuple('Fact', 'line keys flag names', defaults=(None, frozenset()))
 
 WORD = re.compile(r'[a-z]+')
 RECORD_CAP = 400
 HOLD_REJECTS = 6
-ACTIONS = {'request_hold': 'send a written HOLD request to the booking desk'}
-
 CLAIM = {'claimed', 'claim', 'claims', 'says', 'said', 'stated', 'mail', 'email', 'message'}
 
 
@@ -26,8 +24,13 @@ def words(text: str) -> Set[str]:
     return set(WORD.findall(text.lower()))
 
 
-def fact(line: str, *keys: str) -> Fact:
-    return Fact(line, frozenset(w for k in keys for w in words(k)))
+def fact(line: str, *keys: str, flag: Optional[Tuple[str, bool]] = None, names: Iterable[str] = ()) -> Fact:
+    """A line, its label words, an optional (topic, yes/no) the guard enforces, and the person names it gives."""
+    return Fact(line, frozenset(w for k in keys for w in words(k)), flag, frozenset(names))
+
+
+def person(name: Optional[str], who: str) -> str:
+    return '%s (%s)' % (name, who) if name else who
 
 
 def percent(value: float) -> str:
@@ -82,24 +85,58 @@ def price_facts(p: Dict[str, Any], claims: List[Dict[str, Any]]) -> List[Fact]:
     return out + claim_facts(claims)
 
 
-def approval_facts(s: Dict[str, Any]) -> List[Fact]:
-    sign = 'sign signoff approval approved vp finance'
-    return [
-        fact('Policy %s: over limit %s, cleared %s' % (s['policy'], 'yes' if s['over_limit'] else 'no', 'yes' if s['cleared'] else 'no'),
-             'policy limit over cleared clear approval'),
-        fact('VP sign-off: %s' % (s['vp'] or 'none'), sign),
-        fact('Finance sign-off: %s' % (s['finance'] or 'none'), sign),
-        fact('Supplier contact pause instruction %s: paused %s' % (s['instruction'], 'yes' if s['paused'] else 'no'),
-             'pause paused instruction supplier contact'),
-    ]
+def approval_facts(s: Dict[str, Any], limits: Dict[str, Any], votes: Dict[str, Any], quote: Optional[str]) -> List[Fact]:
+    sign = 'sign signoff approval approved vp finance said hold decision'
+    out = []
+    if limits:
+        line = 'Policy %s: increase limit %s, year-one limit %s' % (s['policy'], percent(limits['max_bps'] / 100), inr(limits['year_one_limit']))
+        flag = None
+        if quote:
+            line += '; quote %s %s a limit' % (quote, 'is over' if s['over_limit'] else 'is within')
+            flag = ('over', bool(s['over_limit']))
+        out.append(fact(line, 'policy limit limits over within increase year one quote', flag=flag))
+    if quote and limits:
+        for label, key in (('VP', 'vp'), ('Finance', 'finance')):
+            vote = votes.get(key)
+            if vote:
+                who = person(vote['name'], vote['by'])
+                out.append(fact('%s sign-off %s: %s said %s' % (label, vote['id'], who, vote['decision']), sign, names=[vote['name']] if vote['name'] else []))
+            else:
+                out.append(fact('%s sign-off: none on this quote' % label, sign))
+        out.append(fact('Cleared for this quote: %s' % ('yes' if s['cleared'] else 'no'), 'cleared clear approval approved policy quote', flag=('cleared', bool(s['cleared']))))
+    if s['instruction']:
+        tail = 'latest VP instruction %s' % s['instruction']
+    else:
+        tail = 'no VP instruction on this task'
+    out.append(fact('Supplier contact paused: %s (%s)' % ('yes' if s['paused'] else 'no', tail),
+                    'pause paused instruction supplier contact vp', flag=('paused', bool(s['paused']))))
+    return out
 
 
-def followup_facts(f: Dict[str, Any], rejected: List[Dict[str, Any]]) -> List[Fact]:
-    line = 'Reservation promise: owner %s, due %s, state %s' % (f['owner'], clock_of(f['due']), f['state'])
-    if f.get('handoff'):
-        line += ', handoff %s' % f['handoff']
-    out = [fact(line, 'reservation promise promised owner due state overdue late handoff'),
-           fact('HOLD receipt: %s' % (f['receipt'] or 'none'), 'hold receipt secured booked reserved reservation confirmation')]
+def reserved_fact(a: Optional[Dict[str, Any]], f: Dict[str, Any]) -> List[Fact]:
+    keys = 'reserved reservation reserve booked book buses bus secured hold request receipt confirmation desk cut-off cutoff late kept promise'
+    follow = f.get('followup')
+    if not follow:
+        return [fact('Buses reserved: cannot say; the agreement text gives no desk, schedule code or cut-off', keys)] if a else []
+    if follow['receipt']:
+        line = 'Buses reserved: yes; HOLD mail %s reached %s at %s, %s against the promise due %s' % (
+            follow['receipt'], a['desk'], clock_of(f.get('receipt_at')), follow['state'], clock_of(follow['due']))
+        return [fact(line, keys, flag=('reserved', True))]
+    line = 'Buses reserved: no; no valid HOLD request has reached %s before the cut-off %s' % (a['desk'], clock_of(a['cutoff']))
+    return [fact(line, keys, flag=('reserved', False))]
+
+
+def followup_facts(f: Dict[str, Any], names: Dict[str, Any]) -> List[Fact]:
+    name = names.get(f['owner'])
+    who = person(name, f['owner'])
+    tail = 'through accepted handoff %s' % f['handoff'] if f['handoff'] else 'the task owner; no handoff has been accepted'
+    return [fact('Responsible now: %s, %s' % (who, tail), 'responsible now owner owns own follow followup handoff accepted task promise overdue reservation',
+                names=[name] if name else []),
+           fact('Reservation promise: due %s, state %s' % (clock_of(f['due']), f['state']), 'reservation promise promised due state overdue late open kept expired')]
+
+
+def hold_facts(rejected: List[Dict[str, Any]]) -> List[Fact]:
+    out = []
     for r in rejected[:HOLD_REJECTS]:
         if r['table'] == 'mail':
             text = 'Hold mail %s not counted: %s' % (r['id'], r['reason'])
@@ -108,10 +145,8 @@ def followup_facts(f: Dict[str, Any], rejected: List[Dict[str, Any]]) -> List[Fa
 
 
 def next_facts(n: Dict[str, Any], drafts: Dict[str, Any]) -> List[Fact]:
-    action = ACTIONS.get(n['action'], n['action'].replace('_', ' '))
-    ring = ', ring %s' % clock_of(n['ring']) if n['ring'] else ''
-    out = [fact('Next action: %s' % action, 'next action should hold request send desk do now'),
-           fact('Reminder %s: %s%s' % (n['ledger'], n['reminder'], ring), 'reminder ledger ring keep create replace remind')]
+    out = [fact('Next action: %s' % ACTIONS[n['action']], 'next action should hold request send desk do now escalate pause closed review price secured cut-off'),
+           fact('Reminder%s: %s' % (' ' + n['ledger'] if n['ledger'] else '', reminder_text(n['reminder'], n['ring'])), 'reminder ledger ring keep create replace cancel remind')]
     names = {'reminder': 'Reminder draft', 'supplier_hold': 'Supplier HOLD draft'}
     ready = [names[k] for k in names if (drafts or {}).get(k)]
     if ready:
@@ -137,28 +172,27 @@ def build(results: Results) -> List[Fact]:
     a = results.get('agreement', {}).get('agreement')
     p = results.get('price', {}).get('price')
     claims = results.get('price', {}).get('claims') or []
+    f = results.get('followup', {})
+    out += reserved_fact(a, f)
+    if f.get('followup'):
+        out += followup_facts(f['followup'], f.get('names') or {})
     if a:
         out += agreement_facts(a)
     if p:
         out += price_facts(p, claims)
     elif a:
         out.append(fact('Quote: no valid quote is on record yet', 'quote offer price'))
-    s = results.get('approval', {}).get('approval')
-    if s:
-        out += approval_facts(s)
-    f = results.get('followup', {})
-    if f.get('followup'):
-        out += followup_facts(f['followup'], f.get('rejected') or [])
+    ap = results.get('approval', {})
+    if ap.get('approval'):
+        out += approval_facts(ap['approval'], ap.get('limits') or {}, ap.get('votes') or {}, p and p['quote'])
+    out += hold_facts(f.get('rejected') or [])
     n = results.get('next_action', {})
     if n.get('next'):
         out += next_facts(n['next'], n.get('drafts') or {})
     seen = results.get('who_can_see', {})
     if seen.get('viewers'):
-        out.append(fact('Task %s in room %s; people with access: %s' % (seen['task'], seen['room'], ', '.join(v['viewer'] for v in seen['viewers'])),
-                        'task room access people viewers who see'))
-    count = results.get('timeline', {}).get('count')
-    if count is not None:
-        out.append(fact('Visible records for this task: %d' % count, 'records visible timeline count'))
+        out.append(fact('Task %s; people with access: %s' % (seen['task'], ', '.join(person(v.get('name'), v['viewer']) for v in seen['viewers'])),
+                        'task access people viewers who see can', names=[v['name'] for v in seen['viewers'] if v.get('name')]))
     for name, result in results.items():
         if name.startswith('evidence:'):
             out.append(record_fact(name[len('evidence:'):], result))

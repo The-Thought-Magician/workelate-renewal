@@ -21,7 +21,9 @@ GEMINI = 'gemini-3.1-flash-lite'
 TIMEOUT = 30
 MAX_OUTPUT = 700
 CACHE_CAP = 256
-INSTRUCTIONS = ('Answer the question below in plain words and a few short sentences, using only the facts listed. '
+INSTRUCTIONS = ('Answer the person\'s actual question first, for example yes or no on whether the buses are reserved, then give only the detail that matters. '
+                'Use plain, short sentences and everyday words, not stiff phrases such as "is in an overdue state". '
+                'Use only the facts listed. Refer to a person by name with their ID in brackets, as in the facts. '
                 'Copy each figure together with its own label, in the same sentence; never compute, add, subtract or compare figures. '
                 'Cite a record ID only next to the fact it is given with. '
                 'Do not approve, sign or book anything. Do not write drafts or messages; the drafts are fixed templates.')

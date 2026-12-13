@@ -165,10 +165,19 @@ class FactTests(Scratch):
                      'Real increase over the current charge: INR 5,28,000 a year (quote xd45d4a1e193d)',
                      'Real increase as a rate: 10% (1000 bps) (quote xd45d4a1e193d)',
                      "Supplier's claimed rise: 8% (mail x644f190f879f, x9ddeff7899ad); it leaves out the mandatory Dispatch line; the real rise is 10%",
-                     'Reminder x414554e45b39: keep, ring 14 Dec 15:15 IST',
-                     'HOLD receipt: none'):
+                     'Reminder x414554e45b39: keep the existing reminder, it already matches, ring 14 Dec 15:15 IST',
+                     'Next action: Request hold. Prepare a capacity-only request to the booking desk and keep time for a decision on price.',
+                     'Responsible now: Arjun Mehta (x3a55a8c76652), the task owner; no handoff has been accepted',
+                     'Policy xd08f8b22adbc: increase limit 6%, year-one limit INR 58,00,000; quote xd45d4a1e193d is over a limit',
+                     'VP sign-off x89062471f7b3: Vikram Shah (x39d0d89b2229) said hold',
+                     'Finance sign-off x31a1fa36f089: Neha Iyer (xfc80735f88ac) said cleared',
+                     'Cleared for this quote: no',
+                     'Supplier contact paused: no (latest VP instruction xec21a9c1ba3a)'):
             self.assertIn(line, text)
         self.assertNotIn('{', text)
+        book = facts.lines(facts.build(self.results))
+        self.assertTrue(book[0].startswith('Buses reserved: no; no valid HOLD request has reached pune.nights@copperleaf.example'))
+        self.assertFalse(any('Visible records' in line or 'room' in line for line in book))
 
     def shown(self, text: str) -> tuple:
         shown, ok, why = guard.guard(text, self.results)
@@ -193,9 +202,53 @@ class FactTests(Scratch):
         self.assertFalse(ok)
         self.assertIn('id x414554e45b39 is not labelled like its fact: Reminder x414554e45b39', why)
 
+    MADE_UP = ('Vikram Shah owns the follow-up. The buses are reserved. '
+               'The current annual charge is INR 52,80,000 and the offer is INR 58,08,000.')
+    GOOD = ('The buses are not reserved yet: Arjun Mehta (x3a55a8c76652) still owns the overdue promise. '
+            "The offer is INR 58,08,000 a year, 10% above the current INR 52,80,000; the supplier's 8% leaves out the Dispatch line. "
+            'Vikram Shah said hold on sign-off x89062471f7b3, so the price is not cleared.')
+
+    def test_a_wrong_name_and_a_wrong_reserved_claim_are_rejected(self) -> None:
+        ok, why = self.shown(self.MADE_UP)
+        self.assertFalse(ok)
+        self.assertTrue(any(w.startswith('person Vikram Shah') for w in why), why)
+        self.assertTrue(any(w.startswith('sentence disagrees') and 'Buses reserved' in w for w in why), why)
+
+    def test_a_correct_answer_with_names_passes(self) -> None:
+        self.assertEqual(self.shown(self.GOOD), (True, []))
+
+    def test_yes_no_facts_follow_negation(self) -> None:
+        for text in ('The price is cleared.', 'Contact is paused.', 'The quote is within the limit.', 'The buses are booked.'):
+            self.assertFalse(self.shown(text)[0], text)
+        for text in ('The price is not cleared.', 'Supplier contact is not paused.', 'The quote is over the limit.', 'No, the buses are not secured.'):
+            self.assertTrue(self.shown(text)[0], text)
+
+    def test_a_staff_name_in_no_fact_is_rejected(self) -> None:
+        stranger = self.results['staff']['names'][0]
+        known = {n for f in facts.build(self.results) for n in f.names}
+        self.assertNotIn(stranger, known)
+        self.assertFalse(guard.guard('%s owns this.' % stranger, self.results)[1])
+        self.assertTrue(guard.guard('%s owns this.' % stranger, self.results, 'Does %s own it?' % stranger)[1])
+
     def test_a_figure_with_the_wrong_label_is_rejected(self) -> None:
         self.assertFalse(self.shown('The current charge is INR 58,08,000.')[0])
         self.assertTrue(self.shown('The current charge is INR 52,80,000.')[0])
+
+
+class EveryPilotQuestionTests(Scratch):
+    def test_the_template_passes_its_own_guard(self) -> None:
+        with open(PILOT / 'questions.jsonl', encoding='utf-8') as lines:
+            rows = [json.loads(line) for line in lines]
+        checked = 0
+        for q in rows:
+            ctx = tools.Ctx(self.state, q['org'], q['viewer'], q['task'], q['at'])
+            if not ctx.allowed:
+                continue
+            results = tools.run_all(ctx, [])
+            book = facts.build(results)
+            self.assertEqual(guard.violations(guard.template(results), book, ''), [], q['id'])
+            checked += 1
+        self.assertGreater(checked, 50)
 
 
 class LlmTests(Scratch):
@@ -346,7 +399,8 @@ class ServerTests(Scratch):
         ctx = self.ctx()
         visible = {r['id'] for r in tools.call(ctx, 'timeline')['records']}
         prompt_ids = guard.ids_in(prompts[0].split('Facts:')[1])
-        own = {self.args[1], self.args[2], ctx.view.room, tools.call(ctx, 'followup')['followup']['owner'], 'mc23e2d4e6a69'}
+        votes = tools.call(ctx, 'approval')['votes']
+        own = {self.args[1], self.args[2], ctx.view.room, tools.call(ctx, 'followup')['followup']['owner'], 'mc23e2d4e6a69'} | {v['by'] for v in votes.values()}
         self.assertTrue(prompt_ids <= visible | own, prompt_ids - visible - own)
         self.assertIn('Supplier HOLD draft', prompts[0])
         self.assertIn("Supplier's claimed rise: 8%", prompts[0])
