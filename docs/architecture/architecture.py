@@ -23,15 +23,15 @@ TREAT = {
 
 NODES = [
     # key, x, y, w, kind, tag, name, sub1, sub2
-    ("logs", 40, ROW1, BOX_W, "input", "INPUT", "Event logs", "any folder with questions.jsonl", "typed fields win over prose"),
-    ("fold", 310, ROW1, BOX_W, "backend", "LOAD", "Load and fold", "dedupe by content hash", "UTC times · per org + room"),
-    ("view", 580, ROW1, BOX_W, "focal", "MEMORY", "As-of View", "View(org, room, viewer, T)", "recorded ≤ T · in force at T"),
-    ("rules", 850, ROW1, BOX_W, "backend", "CODE", "Rule engine", "GUIDE rules, no data patterns", "dependency index for re-runs"),
-    ("jsonl", 1120, ROW1, 160, "store", "OUTPUT", "Graded JSONL", "pilot · rollout", "checked by check.py"),
-    ("clients", 40, ROW2, BOX_W, "input", "USERS", "CLI and web app", "run · explain · replay · bench", "Next.js on Vercel"),
-    ("guard", 310, ROW2, BOX_W, "security", "GUARD", "Answer guard", "cited IDs must be visible", "no limits in supplier draft"),
-    ("agent", 580, ROW2, BOX_W, "backend", "LLM", "Model agent", "Gemini · Haiku · claude -p", "session: task, clocks, IDs"),
-    ("tools", 850, ROW2, BOX_W, "backend", "MCP", "Read-only tools", "8 tools over View + rules", "no write-back to memory"),
+    ("fold", 40, ROW1, BOX_W, "backend", "LOAD", "Load and index", "byte offsets · disk cache", "live.py: one event, one room"),
+    ("view", 310, ROW1, BOX_W, "focal", "MEMORY", "As-of View", "View(org, room, viewer, T)", "recorded ≤ T · in force at T"),
+    ("rules", 580, ROW1, BOX_W, "backend", "CODE", "Rule engine", "5 groups + reminder ledger", "evidence · claims · drafts"),
+    ("jsonl", 1090, ROW1, 190, "store", "OUTPUT", "Graded JSONL", "pilot · rollout", "check.py 20/20 both sizes"),
+    ("clients", 40, ROW2, BOX_W, "input", "USERS", "CLI and Next.js view", "password-protected", "own Vercel project"),
+    ("api", 310, ROW2, BOX_W, "backend", "API", "Python API", "stdlib server on Vercel", "/health /answer · /chat secret"),
+    ("tools", 580, ROW2, BOX_W, "backend", "CODE", "Tools run by our code", "8 read-only tools, no model", "viewer and clock in, IDs out"),
+    ("agent", 850, ROW2, BOX_W, "backend", "LLM", "Gemini explains", "3.1 Flash-Lite, words only", "cached · cost log · $0.50 cap"),
+    ("guard", 1090, ROW2, 190, "security", "GUARD", "Answer guard", "unknown ID or wrong figure", "swaps in a template"),
 ]
 
 
@@ -74,33 +74,32 @@ def zone(x, y, w, h, text):
 r1 = ROW1 + BOX_H // 2  # row 1 centre line
 r2 = ROW2 + BOX_H // 2
 body = []
-body.append(zone(20, ROW1 - 36, 1280, BOX_H + 52, "ENGINE · PYTHON 3.9 STANDARD LIBRARY"))
-body.append(zone(290, ROW2 - 36, 790, BOX_H + 52, "AGENT LOOP · ONE CHAT TURN"))
+body.append(zone(20, ROW1 - 36, 1280, BOX_H + 52, "ENGINE · PYTHON STANDARD LIBRARY · ONE PARTITION AT A TIME"))
+body.append(zone(290, ROW2 - 36, 1010, BOX_H + 52, "ANSWER PATH · ONE CHAT TURN"))
 
 # Row 1: the data path into memory (accent) and the scored run.
-body.append(path(f"M250,{r1} H306"))
+body.append(path(f"M250,{r1} H306", ACCENT, "arrow-accent", width=1.6))
 body.append(path(f"M520,{r1} H576", ACCENT, "arrow-accent", width=1.6))
-body.append(path(f"M790,{r1} H846", ACCENT, "arrow-accent", width=1.6))
-body.append(path(f"M1060,{r1} H1116"))
+body.append(path(f"M790,{r1} H1086"))
+body.append(label(938, r1 - 12, "SCORED RUN"))
 
-# View rows reach the tools: down from the View, across, down into Tools.
+# The tools read the View rows and the rule results.
 yb = ROW1 + BOX_H
-body.append(path(f"M760,{yb} V{292 - 8} Q760,292 768,292 H{900 - 8} Q900,292 900,{292 + 8} V{ROW2 - 4}"))
-body.append(label(830, 278, "ROWS AT T"))
-# Rule results reach the tools.
-body.append(path(f"M1010,{yb} V{ROW2 - 4}"))
-body.append(label(1050, 300, "GROUPS"))
+body.append(path(f"M450,{yb} V{292 - 8} Q450,292 458,292 H{640 - 8} Q640,292 640,{292 + 8} V{ROW2 - 4}"))
+body.append(label(545, 278, "ROWS AT T"))
+body.append(path(f"M730,{yb} V{ROW2 - 4}"))
+body.append(label(770, 300, "GROUPS"))
 
-# Agent loop: agent calls tools, tools return facts with record IDs.
-body.append(path(f"M790,{r2 - 10} H846"))
-body.append(path(f"M850,{r2 + 10} H794", MUTED, "arrow", dash="4,3", width=1))
-body.append(path(f"M580,{r2} H524"))
-body.append(path(f"M310,{r2} H254"))
+# Answer path: request, tools, explanation, guard.
+body.append(path(f"M250,{r2} H306", LINK, "arrow-link"))
+body.append(path(f"M520,{r2} H576"))
+body.append(path(f"M790,{r2} H846"))
+body.append(path(f"M1060,{r2} H1086"))
 
-# Leena's question enters the agent from below.
+# The guarded answer returns to the viewer along the bottom.
 yb2 = ROW2 + BOX_H
-body.append(path(f"M145,{yb2} V{540 - 8} Q145,540 153,540 H{685 - 8} Q685,540 685,{540 - 8} V{yb2 + 4}", LINK, "arrow-link"))
-body.append(label(415, 556, "QUESTION + CLOCK", LINK))
+body.append(path(f"M1185,{yb2} V{540 - 8} Q1185,540 1177,540 H{145 + 8} Q145,540 145,{540 - 8} V{yb2 + 4}", MUTED, "arrow", dash="4,3", width=1))
+body.append(label(660, 556, "ANSWER + EVIDENCE, NEVER SENT"))
 
 for n in NODES:
     body.append(node(*n))
@@ -110,7 +109,7 @@ ly = 606
 legend = [
     ("focal", "memory everything reads"),
     ("backend", "code"),
-    ("input", "data or people"),
+    ("input", "people"),
     ("store", "graded output"),
     ("security", "guard"),
 ]
@@ -125,7 +124,7 @@ for color, marker, dash, text in [
     (ACCENT, "arrow-accent", None, "data into memory"),
     (MUTED, "arrow", None, "call"),
     (MUTED, "arrow", "4,3", "return"),
-    (LINK, "arrow-link", None, "user request"),
+    (LINK, "arrow-link", None, "HTTP request"),
 ]:
     dash_attr = f' stroke-dasharray="{dash}"' if dash else ""
     body.append(f'\n  <path d="M{lx},{ly + 6} H{lx + 26}" stroke="{color}" stroke-width="1.2"{dash_attr} marker-end="url(#{marker})"/>')
@@ -133,8 +132,8 @@ for color, marker, dash, text in [
     lx += 44 + int(5.6 * len(text)) + 20
 
 TITLE = "Renewal agent: code owns the answers, the model explains them"
-DESC = ("Event logs are folded into an as-of View; a rule engine computes the graded JSON, "
-        "and a model agent answers chat questions through read-only tools behind an answer guard.")
+DESC = ("Event logs are indexed by org and room into an as-of View; a rule engine computes the graded JSON. "
+        "In chat, a Python API runs read-only tools in code, Gemini writes the explanation and an answer guard checks it.")
 
 html = f"""<!DOCTYPE html>
 <html lang="en">
