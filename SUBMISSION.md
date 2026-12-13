@@ -23,7 +23,7 @@
   The checker reports `Correct groups 605/605 | 20.00/20` and `PASS` for 1,000 people.
   It reports `Correct groups 6005/6005 | 20.00/20` and `PASS` for 10,000 people.
 - Tests: `python3 -m unittest discover -s tests/python`.
-- `scripts/bench_model.py` is a one-off comparison where Gemini answers the whole pilot in one Batch API request. The full run cost USD 0.1009.
+- `scripts/bench_model.py` is a one-off comparison where Gemini answers the whole pilot in one Batch API job. The full run cost USD 0.1009.
 
 ## One decision in plain English
 

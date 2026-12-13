@@ -21,7 +21,7 @@ The tests pass on Python 3.9, 3.12 and 3.14.
 | `run.py` | Prints one JSON answer per question for a data folder. This is the graded command. |
 | `scripts/demo.py` | Shows one answer, one task replay or one live event as readable text. |
 | `scripts/bench.py` | Fills the timing table on this machine. |
-| `scripts/bench_model.py` | A one-off comparison where Gemini answers the whole pilot in one Batch API request. It scores 0.40/20, and SUBMISSION has the details. |
+| `scripts/bench_model.py` | A one-off comparison where Gemini answers the whole pilot in one Batch API job. It scores 0.40/20, and SUBMISSION has the details. |
 | `renewal/` | The agent code: loading and indexing, the rules, evidence, tools, fact lines, the guard and the model call. |
 | `renewal/server.py` | The local JSON server: `/answer`, `/chat`, `/record`, `/event`, `/questions` and `/tasks`. |
 | `api/` | The Vercel Python function that serves the same routes. |
