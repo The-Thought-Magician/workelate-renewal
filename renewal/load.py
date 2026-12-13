@@ -1,0 +1,73 @@
+"""Read the tables once: dedupe by id, parse timestamps to UTC epoch seconds."""
+import json
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
+
+TABLES = ['access', 'chat', 'documents', 'handoffs', 'mail', 'policy', 'reminders', 'signoffs', 'staff', 'tasks']
+TIME_FIELDS = {'at': 'at_s', 'effective': 'eff_s', 'due': 'due_s', 'access_ends': 'ends_s'}
+IST = timezone(timedelta(hours=5, minutes=30))
+
+Record = Dict[str, Any]
+
+
+class Db(NamedTuple):
+    tables: Dict[str, List[Record]]
+    questions: List[Record]
+    duplicates: int
+    conflicts: int
+
+
+def parse_time(text: str) -> int:
+    """Epoch seconds of an ISO timestamp; a missing offset means India time."""
+    if text.endswith(('Z', 'z')):
+        text = text[:-1] + '+00:00'
+    moment = datetime.fromisoformat(text)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=IST)
+    return int(moment.timestamp())
+
+
+def format_time(seconds: Optional[int]) -> Optional[str]:
+    """India time to the minute, or None."""
+    if seconds is None:
+        return None
+    return datetime.fromtimestamp(seconds, IST).strftime('%Y-%m-%dT%H:%M+05:30')
+
+
+def read_lines(folder: Path, name: str) -> List[Record]:
+    with (folder / (name + '.jsonl')).open(encoding='utf-8') as lines:
+        return [json.loads(line) for line in lines if line.strip()]
+
+
+def stamp(record: Record, order: int) -> Record:
+    out = dict(record, _n=order)
+    for field, parsed in TIME_FIELDS.items():
+        out[parsed] = parse_time(record[field]) if record.get(field) else None
+    return out
+
+
+def dedupe(rows: List[Record]) -> Tuple[List[Record], int, int]:
+    """One record per id (later-recorded copy wins); counts repeats and differing repeats."""
+    kept: Dict[str, Record] = {}
+    repeats = differing = 0
+    for row in rows:
+        old = kept.get(row['id'])
+        if old is not None:
+            repeats += 1
+            differing += {k: v for k, v in old.items() if k != '_n'} != {k: v for k, v in row.items() if k != '_n'}
+        if old is None or row['at_s'] >= old['at_s']:
+            kept[row['id']] = row
+    return sorted(kept.values(), key=lambda r: r['_n']), repeats, differing
+
+
+def load(folder: Path) -> Db:
+    tables: Dict[str, List[Record]] = {}
+    duplicates = conflicts = 0
+    for name in TABLES:
+        unique, repeats, differing = dedupe([stamp(r, i) for i, r in enumerate(read_lines(folder, name))])
+        tables[name] = unique
+        duplicates += repeats
+        conflicts += differing
+    questions = [stamp(q, i) for i, q in enumerate(read_lines(folder, 'questions'))]
+    return Db(tables, questions, duplicates, conflicts)
