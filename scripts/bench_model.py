@@ -6,7 +6,7 @@ import subprocess
 import sys
 import urllib.error
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -18,6 +18,8 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GROUPS = ('agreement', 'price', 'approval', 'followup', 'next')
 FINAL = ('SUCCEEDED', 'FAILED', 'CANCELLED', 'EXPIRED')
 EXCLUDED = ('checks.jsonl',)
+CHUNK_LIMIT = 30
+OUTPUT_PER_QUESTION = 700
 FOLDER_DEFAULT = os.path.join('challenge', 'data', '1000', 'renewal')
 EXAMPLE_FOLDER = os.path.join('challenge', 'data', '10000', 'renewal')
 OUT_FILE = os.path.join('out', 'gemini-pilot.jsonl')
@@ -58,12 +60,42 @@ def tables(folder: str) -> List[str]:
     return sorted(n for n in os.listdir(folder) if n.endswith('.jsonl') and n not in EXCLUDED)
 
 
-def build_prompt(folder: str, examples: List[str]) -> str:
+def read_raw(folder: str, name: str) -> List[Tuple[str, Dict[str, Any]]]:
+    with open(os.path.join(folder, name), encoding='utf-8') as source:
+        return [(line.rstrip('\n'), json.loads(line)) for line in source if line.strip()]
+
+
+def question_ids(folder: str) -> List[str]:
+    return [row['id'] for _, row in read_raw(folder, 'questions.jsonl')]
+
+
+def plan(folder: str) -> List[Dict[str, Any]]:
+    """Whole (org, room) groups of questions packed in file order into chunks of at most CHUNK_LIMIT questions."""
+    task_room = {(row['org'], row['id']): row['room'] for _, row in read_raw(folder, 'tasks.jsonl')}
+    by_room: Dict[Tuple[str, str], List[str]] = {}
+    for _, row in read_raw(folder, 'questions.jsonl'):
+        by_room.setdefault((row['org'], task_room[(row['org'], row['task'])]), []).append(row['id'])
+    chunks: List[Dict[str, Any]] = []
+    for room, ids in by_room.items():
+        if not chunks or len(chunks[-1]['ids']) + len(ids) > CHUNK_LIMIT:
+            chunks.append({'name': 'chunk%d' % (len(chunks) + 1), 'ids': [], 'rooms': set()})
+        chunks[-1]['ids'].extend(ids)
+        chunks[-1]['rooms'].add(room)
+    return chunks
+
+
+def keep(name: str, row: Dict[str, Any], chunk: Dict[str, Any]) -> bool:
+    if name == 'questions.jsonl':
+        return row['id'] in chunk['ids']
+    return 'room' not in row or (row.get('org'), row['room']) in chunk['rooms']
+
+
+def build_prompt(folder: str, examples: List[str], chunk: Dict[str, Any]) -> str:
     with open(os.path.join(ROOT, 'challenge', 'GUIDE.md'), encoding='utf-8') as guide:
         parts = ['# Guide\n\n' + guide.read(), TASK, '## Format examples (from a different data set; they answer none of the questions below)\n\n' + '\n'.join(examples)]
     for name in tables(folder):
-        with open(os.path.join(folder, name), encoding='utf-8') as source:
-            parts.append('## ' + name + '\n\n' + source.read().rstrip('\n'))
+        lines = [line for line, row in read_raw(folder, name) if keep(name, row, chunk)]
+        parts.append('## ' + name + '\n\n' + '\n'.join(lines))
     return '\n\n'.join(parts)
 
 
@@ -82,12 +114,16 @@ def usd(tokens_in: int, tokens_out: int) -> float:
 
 
 def count(folder: str) -> None:
-    prompt = build_prompt(folder, example_lines())
-    print('prompt characters: %d' % len(prompt))
-    tokens_in = int(post('models/%s:countTokens' % MODEL, request_body(prompt))['totalTokens'])
-    with open(os.path.join(ROOT, PILOT_OUT), encoding='utf-8') as source:
-        tokens_out = int(len(source.read().encode('utf-8')) / 3.2)
-    print('input tokens: %d\nestimated output tokens: %d\nprojected batch cost: $%.4f' % (tokens_in, tokens_out, usd(tokens_in, tokens_out)))
+    examples = example_lines()
+    chunks = plan(folder)
+    tokens_in = tokens_out = 0
+    for chunk in chunks:
+        prompt = build_prompt(folder, examples, chunk)
+        used = int(post('models/%s:countTokens' % MODEL, request_body(prompt))['totalTokens'])
+        tokens_in += used
+        tokens_out += OUTPUT_PER_QUESTION * len(chunk['ids'])
+        print('%s: %d questions, %d rooms, %d characters, %d input tokens' % (chunk['name'], len(chunk['ids']), len(chunk['rooms']), len(prompt), used))
+    print('requests: %d\ninput tokens: %d\nestimated output tokens: %d\nprojected batch cost: $%.4f' % (len(chunks), tokens_in, tokens_out, usd(tokens_in, tokens_out)))
 
 
 def job_path() -> str:
@@ -114,13 +150,14 @@ def submit(folder: str) -> None:
     job = load_job()
     if job and job.get('name') and job.get('state') not in FINAL:
         sys.exit('bench_model.py: %s is not finished (state %s); run --fetch first' % (job['name'], job.get('state') or 'unknown'))
-    prompt = build_prompt(folder, example_lines())
-    body = {'batch': {'display_name': 'renewal-pilot-compare', 'input_config': {'requests': {'requests': [
-        {'request': dict(request_body(prompt), generation_config={'max_output_tokens': 65536, 'temperature': 0}), 'metadata': {'key': 'pilot'}}]}}}}
+    examples = example_lines()
+    requests = [{'request': dict(request_body(build_prompt(folder, examples, chunk)), generation_config={'max_output_tokens': 65536, 'temperature': 0}),
+                 'metadata': {'key': chunk['name']}} for chunk in plan(folder)]
+    body = {'batch': {'display_name': 'renewal-pilot-compare', 'input_config': {'requests': {'requests': requests}}}}
     started = now()
     reply = post('models/%s:batchGenerateContent' % MODEL, body)
     save_job({'name': reply['name'], 'submitted': started, 'state': None})
-    print('submitted ' + reply['name'] + ' at ' + started)
+    print('submitted %s at %s: %d requests' % (reply['name'], started, len(requests)))
 
 
 def state_of(reply: Dict[str, Any]) -> str:
@@ -152,11 +189,6 @@ def parse_lines(text: str, known: Optional[set] = None) -> List[Dict[str, Any]]:
     return list(rows.values())
 
 
-def question_ids(folder: str) -> set:
-    with open(os.path.join(folder, 'questions.jsonl'), encoding='utf-8') as source:
-        return {json.loads(line)['id'] for line in source if line.strip()}
-
-
 def parse_time(value: str) -> datetime:
     return datetime.strptime(value[:19], '%Y-%m-%dT%H:%M:%S').replace(tzinfo=timezone.utc)
 
@@ -175,27 +207,38 @@ def fetch(folder: str) -> None:
         return
     if state != 'SUCCEEDED':
         return
-    item = inlined(reply)[0]
-    if item.get('error'):
-        sys.exit('bench_model.py: request failed: ' + json.dumps(item['error'])[:500])
-    response = item['response']
-    text = ''.join(p.get('text', '') for p in response['candidates'][0]['content']['parts'] if not p.get('thought'))
-    rows = parse_lines(text, question_ids(folder))
+    known = question_ids(folder)
+    found: Dict[str, Dict[str, Any]] = {}
+    tokens_in = visible = thinking = 0
+    for index, item in enumerate(inlined(reply)):
+        name = (item.get('metadata') or {}).get('key') or 'request%d' % (index + 1)
+        if item.get('error'):
+            print('%s: request failed: %s' % (name, json.dumps(item['error'])[:500]))
+            continue
+        response = item['response']
+        candidate = response['candidates'][0]
+        if candidate.get('finishReason') == 'MAX_TOKENS':
+            print('%s: hit the output limit (MAX_TOKENS)' % name)
+        text = ''.join(p.get('text', '') for p in candidate['content']['parts'] if not p.get('thought'))
+        for row in parse_lines(text, set(known)):
+            found.setdefault(row['q'], row)
+        meta = response.get('usageMetadata', {})
+        tokens_in += int(meta.get('promptTokenCount', 0))
+        visible += int(meta.get('candidatesTokenCount', 0))
+        thinking += int(meta.get('thoughtsTokenCount', 0))
+    rows = [found[q] for q in known if q in found]
     with open(os.path.join(ROOT, OUT_FILE), 'w', encoding='utf-8') as out:
         out.write(''.join(json.dumps(r) + '\n' for r in rows))
-    meta = response.get('usageMetadata', {})
-    tokens_in = int(meta.get('promptTokenCount', 0))
-    visible, thinking = int(meta.get('candidatesTokenCount', 0)), int(meta.get('thoughtsTokenCount', 0))
     cost = usd(tokens_in, visible + thinking)
-    end = (reply.get('metadata') or {}).get('endTime') or reply.get('endTime') or (reply.get('metadata') or {}).get('updateTime')
-    wall = '%d s' % (parse_time(end) - parse_time(job['submitted'])).total_seconds() if end else 'unknown'
+    meta = reply.get('metadata') or {}
+    start = meta.get('createTime') or job['submitted']
+    end = meta.get('endTime') or reply.get('endTime') or meta.get('updateTime')
+    wall = '%d s' % (parse_time(end) - parse_time(start)).total_seconds() if end else 'unknown'
     answered = sum(1 for r in rows if all(g in r for g in GROUPS))
     print('lines parsed: %d\nquestions answered: %d of %d\nprompt tokens: %d, output tokens: %d, thinking tokens: %d\ncost at batch prices: $%.4f\nwall time: %s' % (
-        len(rows), answered, len(question_ids(folder)), tokens_in, visible, thinking, cost, wall))
+        len(rows), answered, len(known), tokens_in, visible, thinking, cost, wall))
     llm.COST.append({'t': now(), 'backend': 'gemini', 'model': MODEL, 'input': tokens_in, 'output': visible + thinking, 'usd': cost,
                      'cached': 'no', 'error': 'no', 'batch': True})
-
-
 
 
 def main() -> None:
