@@ -117,13 +117,64 @@ def price_lines(out: Dict[str, Any], v: Any, store: Any) -> List[str]:
     lines += ['   Latest valid quote %s (revision %s) in letter %s: annual %s.' % (price['quote'], doc['revision'], price['letter'], inr(price['annual'])),
               '   Real increase %s a year = %s (%s bps). Year-one total %s, which adds the one-time mobilisation.' % (
                   inr(price['increase']), points(price['bps'] / 100), price['bps'], inr(price['year_one']))]
-    for claim in out['claims']:
-        who = person(store, v.org, claim['by']) if claim['table'] == 'chat' else claim['by']
-        gap = points(abs(claim['percent'] - claim['computed_percent'])) if claim['relation'] else ''
-        verdict = {'same': 'matches the real increase', 'lower': 'is %s below the real increase' % gap.replace('%', ' points'),
-                   'higher': 'is %s above the real increase' % gap.replace('%', ' points')}[claim['relation']]
-        lines.append('   Claimed %s in %s %s from %s: %s.' % (points(claim['percent']), claim['table'], claim['id'], who, verdict))
+    lines += claim_lines(out['claims'], v, store)
     return lines
+
+
+def verdict_of(claim: Dict[str, Any]) -> str:
+    gap = points(abs(claim['percent'] - claim['computed_percent'])).replace('%', ' points')
+    return {'same': 'matches the real increase', 'lower': 'is %s below the real increase' % gap,
+            'higher': 'is %s above the real increase' % gap}[claim['relation']]
+
+
+def claim_lines(claims: List[Dict[str, Any]], v: Any, store: Any) -> List[str]:
+    if not claims:
+        return []
+    domain = ((store.staff(v.org, v.viewer) or {}).get('email') or '').rpartition('@')[2].lower()
+    lines = ['   Claimed percentages from the supplier named in the agreement (received mail):']
+    groups: Dict[float, List[str]] = {}
+    for claim in claims:
+        if claim['from_supplier']:
+            groups.setdefault(claim['percent'], []).append(claim['id'])
+    sample = {c['percent']: c for c in claims}
+    for percent, ids in groups.items():
+        lines.append('     %s in %s: %s.' % (points(percent), ', '.join(ids), verdict_of(sample[percent])))
+    if not groups:
+        lines.append('     none')
+    others = [c for c in claims if not c['from_supplier']]
+    if others:
+        lines.append('   Claimed percentages in other messages, not binding on the supplier:')
+    for claim in others:
+        if claim['table'] == 'chat' or claim['by'].rpartition('@')[2].lower() == domain:
+            label = 'internal'
+        else:
+            label = 'not from the supplier named in the agreement'
+        who = person(store, v.org, claim['by']) if claim['table'] == 'chat' else claim['by']
+        lines.append('     %s in %s %s from %s (%s): %s.' % (points(claim['percent']), claim['table'], claim['id'], who, label, verdict_of(claim)))
+    return lines
+
+
+def wrong_claim(out: Dict[str, Any], v: Any) -> Optional[Tuple[str, str]]:
+    from renewal.text import yearly
+    price, terms = out['price'], out['agreement']
+    if price is None:
+        return None
+    wrong = [c for c in out['claims'] if c['from_supplier'] and c['relation'] != 'same']
+    if not wrong:
+        return None
+    claim = next((c for c in wrong if c['id'] == price['letter']), wrong[-1])
+    bps = round(claim['percent'] * 100)
+    shown = points(claim['percent'])
+    real = 'the real increase is %s (%d bps)' % (points(price['bps'] / 100), price['bps'])
+    doc = lookup(v, 'documents', price['quote'])
+    fleet = yearly(doc['text'], 'fleet', doc['id'])
+    options = [(fleet - terms['current'], terms['current'], 'leaves out the mandatory Dispatch line'),
+               (price['annual'] - terms['original'], terms['original'], "ignores the signed riders already in today's charge"),
+               (price['year_one'] - terms['current'], terms['current'], 'includes the one-time mobilisation')]
+    why = next((text for top, base, text in options if base and abs(round(10000 * top / base) - bps) <= 5), None)
+    if why is None:
+        return claim['id'], 'the supplier states %s, but %s.' % (shown, real)
+    return claim['id'], '%s %s; %s.' % (shown, why, real)
 
 
 def approval_lines(out: Dict[str, Any], v: Any, store: Any) -> List[str]:
@@ -184,12 +235,18 @@ def evidence_lines(out: Dict[str, Any], v: Any) -> List[str]:
     for group, label in SECTIONS.items():
         if out['support'][group]:
             lines.append('   %-20s %s' % (label, ', '.join(out['support'][group])))
-    shown = next((r for g in ('price', 'followup', 'approval', 'agreement', 'next') for r in out['rejected'][g]), None)
     lines.append('8. One record rejected')
-    if shown is None:
-        lines.append('   Nothing was turned down for this question.')
-    else:
+    claim = wrong_claim(out, v)
+    held = next((r for r in out['rejected']['followup'] if r['table'] == 'mail' and not r['reason'].startswith('hold mail not delivered')), None)
+    shown = next((r for g in ('price', 'followup', 'approval', 'agreement', 'next') for r in out['rejected'][g]), None)
+    if claim:
+        lines.append('   Supplier claim in mail %s: %s' % claim)
+    elif held:
+        lines.append('   %s (mail): %s.' % (held['id'], held['reason']))
+    elif shown:
         lines.append('   %s (%s): %s.' % (shown['id'], shown['table'], shown['reason']))
+    else:
+        lines.append('   Nothing was turned down for this question.')
     return lines
 
 

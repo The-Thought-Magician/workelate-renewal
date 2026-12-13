@@ -178,7 +178,7 @@ def next_rejects(v: View, task: Record, action: Dict[str, Any]) -> List[Dict[str
             for r in seen(v, 'reminders') if r['task'] == task['id'] and r['id'] != action['ledger']]
 
 
-def claims_of(v: View, price: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
+def claims_of(v: View, terms: Dict[str, Any], price: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Every percentage written in a visible mail or chat, set against the computed rate."""
     rows = [(m, 'mail', m['body'], m['sender']) for m in seen(v, 'mail')] + [(c, 'chat', c['text'], c['writer']) for c in seen(v, 'chat')]
     found = []
@@ -188,7 +188,8 @@ def claims_of(v: View, price: Optional[Dict[str, Any]]) -> List[Dict[str, Any]]:
             bps = price and price['bps']
             gap = None if bps is None else claimed - bps
             relation = None if gap is None else 'same' if abs(gap) <= SAME_WITHIN_BPS else 'lower' if gap < 0 else 'higher'
-            found.append({'id': row['id'], 'table': table, 'by': by, 'percent': float(number), 'computed_percent': None if bps is None else bps / 100,
+            supplier = table == 'mail' and row['delivery'] == 'received' and terms['sender'] in addresses(by)
+            found.append({'id': row['id'], 'table': table, 'by': by, 'from_supplier': supplier, 'percent': float(number), 'computed_percent': None if bps is None else bps / 100,
                           'relation': relation})
     return found
 
@@ -212,7 +213,7 @@ def explain(store: Store, question: Record) -> Explained:
     rejected['price'] = price_rejects(v, terms, price)
     support['approval'] = [approved[k] for k in ('policy', 'vp', 'finance', 'instruction') if approved[k]]
     rejected['approval'] = approval_rejects(v, task, price, approved)
-    out['claims'] = claims_of(v, price)
+    out['claims'] = claims_of(v, terms, price)
     if follow is None:
         return out
     support['followup'] = [task['id']] + [follow[k] for k in ('handoff', 'receipt') if follow[k]]

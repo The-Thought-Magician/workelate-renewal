@@ -96,6 +96,18 @@ class PilotTests(unittest.TestCase):
                 if row['table'] != 'mail' or group != 'price':
                     self.assertNotIn(row['id'], settled)
 
+    def test_claims_carry_from_supplier(self) -> None:
+        sender = json.loads(next(line for line in (PILOT / 'documents.jsonl').read_text().splitlines()
+                                 if self.answer['agreement']['source'] in line))['text']
+        self.assertIn('@', sender)
+        mails = {json.loads(line)['id']: json.loads(line) for line in (PILOT / 'mail.jsonl').read_text().splitlines()}
+        for claim in self.out['claims']:
+            self.assertIsInstance(claim['from_supplier'], bool)
+            if claim['from_supplier']:
+                self.assertEqual(mails[claim['id']]['delivery'], 'received')
+        self.assertTrue(any(c['from_supplier'] for c in self.out['claims']))
+        self.assertTrue(any(not c['from_supplier'] for c in self.out['claims']))
+
     def test_pilot_rejections_name_the_failed_rule(self) -> None:
         text = ' | '.join(r['reason'] for g in GROUPS for r in self.out['rejected'][g])
         for phrase in ('quote not issued', 'other lot', 'rider draft', 'handoff only proposed', 'wrong desk', 'not delivered'):
@@ -244,6 +256,12 @@ class DemoTests(unittest.TestCase):
         self.assertIn('Leak check: clean', text)
         self.assertIn('HOLD %s / ' % a['agreement']['lot'], text)
         self.assertIn('One record rejected', text)
+        self.assertIn('Claimed percentages from the supplier named in the agreement', text)
+        self.assertIn('not from the supplier named in the agreement)', text)
+        tail = text.split('8. One record rejected')[1]
+        self.assertIn('leaves out the mandatory Dispatch line', tail)
+        self.assertIn('the real increase is %g%% (%d bps)' % (a['price']['bps'] / 100, a['price']['bps']), tail)
+        self.assertEqual(text.count('8% in'), 1)
 
     def test_replay_lists_every_stop_of_the_task(self) -> None:
         task = json.loads(next(line for line in (PILOT / 'questions.jsonl').read_text().splitlines() if PILOT_QUESTION in line))['task']
