@@ -21,10 +21,10 @@ GEMINI = 'gemini-3.1-flash-lite'
 TIMEOUT = 30
 MAX_OUTPUT = 700
 CACHE_CAP = 256
-INSTRUCTIONS = ('Explain the result below to the person asking, in plain words and a few short sentences. '
-                'Use only the facts, record IDs and numbers in the tool results. Cite record IDs exactly as given. '
-                'Do not approve, sign or book anything and do not state any amount or percentage that is not in the results. '
-                'Never write a draft or message; the drafts in the results are fixed templates.')
+INSTRUCTIONS = ('Answer the question below in plain words and a few short sentences, using only the facts listed. '
+                'Copy each figure together with its own label, in the same sentence; never compute, add, subtract or compare figures. '
+                'Cite a record ID only next to the fact it is given with. '
+                'Do not approve, sign or book anything. Do not write drafts or messages; the drafts are fixed templates.')
 
 
 class LLMError(Exception):
@@ -57,9 +57,9 @@ def prices() -> Dict[str, Dict[str, float]]:
 def render(parts: Dict[str, Any]) -> str:
     """One user turn: all instructions go in the user turn, with no system instruction."""
     return '\n\n'.join([parts.get('instructions') or INSTRUCTIONS,
-                        'Question clock: ' + str(parts.get('clock')),
+                        'Question clock: ' + str(parts.get('now') or parts.get('clock')),
                         'Earlier questions: ' + json.dumps(parts.get('history') or []),
-                        'Tool results (JSON): ' + json.dumps(parts.get('answer'), sort_keys=True, ensure_ascii=False),
+                        'Facts:\n' + '\n'.join(parts.get('facts') or []),
                         'Question: ' + str(parts.get('user'))])
 
 
@@ -150,7 +150,7 @@ BACKENDS: Dict[str, Callable[[str], Tuple[str, str, int, int]]] = {}
 
 
 def cache_key(parts: Dict[str, Any]) -> str:
-    material = json.dumps([parts.get('clock'), parts.get('answer'), parts.get('user')], sort_keys=True, ensure_ascii=False)
+    material = json.dumps([parts.get('clock'), parts.get('facts'), parts.get('user')], sort_keys=True, ensure_ascii=False)
     return hashlib.sha256(material.encode()).hexdigest()
 
 

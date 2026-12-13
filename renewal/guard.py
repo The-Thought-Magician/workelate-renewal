@@ -1,14 +1,13 @@
-"""Check a model's text against this turn's tool results; on any failure show the plain template instead."""
+"""Check a model's text against this turn's facts; on any failure show the fact lines instead."""
 from __future__ import annotations
 
-import json
 import re
 
-from .fmt import clock_of, inr
+from .facts import Fact, build, lines, words
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from typing import Any, Dict, List, Set, Tuple
+    from typing import Any, Dict, FrozenSet, List, Set, Tuple
 
     Results = Dict[str, Dict[str, Any]]
 
@@ -17,6 +16,7 @@ STAMP = re.compile(r'\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2
 NUMBER = re.compile(r'(?P<cur>(?:inr|rs\.?|₹)\s*)?(?P<num>\d[\d,]*(?:\.\d+)?)(?P<unit>\s*(?:%|percent\b|per cent\b|bps\b|basis points\b|lakh\b|crore\b))?', re.I)
 UNIT_SCALE = {'lakh': 100000, 'crore': 10000000}
 MONEY_FLOOR = 1000
+SENTENCE = re.compile(r'(?<=[.!?])\s+(?=[A-Z])|\n')
 
 
 def ids_in(text: str) -> Set[str]:
@@ -43,71 +43,62 @@ def numbers_in(text: str) -> List[Tuple[float, str, bool]]:
     return out
 
 
-def facts(results: Results, message: str = '') -> Tuple[Set[str], Set[float]]:
-    """Record IDs in the tool results, and every figure in them or in the user's message."""
-    dump = json.dumps(results, ensure_ascii=False)
-    figures = strip_noise(dump)
+def allowed_values(text: str) -> Set[float]:
+    """Every figure in a text: flagged numbers with their units, and every plain number."""
+    figures = strip_noise(text)
     allowed = {abs(v) for v, _, flagged in numbers_in(figures.replace('\\n', ' ')) if flagged}
-    allowed |= {abs(float(x)) for x in re.findall(r'(?<![\w.])(?<!\d,)-?\d+(?:\.\d+)?(?![\w.]|,\d)', figures)}
-    allowed |= {abs(v) for v, _, _ in numbers_in(message)}
-    return ids_in(dump), allowed
+    return allowed | {abs(float(x)) for x in re.findall(r'(?<![\w.])(?<!\d,)-?\d+(?:\.\d+)?(?![\w.]|,\d)', figures)}
 
 
-def violations(text: str, results: Results, message: str = '') -> List[str]:
-    known, allowed = facts(results, message)
+def matches(value: float, kind: str, allowed: Set[float]) -> bool:
+    if kind == 'pct':
+        return any(abs(value - a) < 0.005 or abs(value * 100 - a) < 0.5 for a in allowed)
+    if kind == 'bps':
+        return any(abs(value - a) < 0.5 or abs(value / 100 - a) < 0.005 for a in allowed)
+    return any(abs(value - a) < 0.5 for a in allowed)
+
+
+def sentences(text: str) -> List[str]:
+    return [s for s in SENTENCE.split(text) if s.strip()]
+
+
+def shares(sentence: str, keys: FrozenSet[str]) -> bool:
+    mine = words(strip_noise(sentence))
+    return any(a == b or (min(len(a), len(b)) >= 4 and (a.startswith(b) or b.startswith(a))) for a in mine for b in keys)
+
+
+def violations(text: str, book: List[Fact], message: str = '') -> List[str]:
+    """Every figure and record ID must come from a fact line whose label words the same sentence uses."""
+    known = {t for f in book for t in ids_in(f.line)}
+    said = allowed_values(message)
+    own = [(f, allowed_values(f.line), ids_in(f.line)) for f in book]
     bad = ['unknown id ' + t for t in sorted(ids_in(text) - known)]
-    for value, kind, flagged in numbers_in(text):
-        if not flagged:
-            continue
-        value = abs(value)
-        if kind == 'pct':
-            ok = any(abs(value - a) < 0.005 or abs(value * 100 - a) < 0.5 for a in allowed)
-        elif kind == 'bps':
-            ok = any(abs(value - a) < 0.5 or abs(value / 100 - a) < 0.005 for a in allowed)
-        else:
-            ok = any(abs(value - a) < 0.5 for a in allowed)
-        if not ok:
-            bad.append('unsupported number %s' % value)
+    for sentence in sentences(text):
+        for value, kind, flagged in numbers_in(sentence):
+            if not flagged or matches(abs(value), kind, said):
+                continue
+            home = [f for f, figures, _ in own if matches(abs(value), kind, figures)]
+            if not home:
+                bad.append('unsupported number %s' % abs(value))
+            elif not any(shares(sentence, f.keys) for f in home):
+                bad.append('number %s is not labelled like its fact: %s' % (abs(value), home[0].line.split(':')[0]))
+        for rid in sorted(ids_in(sentence) & known):
+            home = [f for f, _, ids in own if rid in ids]
+            if not any(shares(sentence, f.keys) for f in home):
+                bad.append('id %s is not labelled like its fact: %s' % (rid, home[0].line.split(':')[0]))
     return bad
 
 
-def percent(bps: Any) -> str:
-    return ('%.2f' % (bps / 100)).rstrip('0').rstrip('.') + '%'
-
-
 def template(results: Results) -> str:
-    """Plain explanation built only from the tool results."""
+    """The fact lines, built only from the tool results."""
     if any(r.get('refused') for r in results.values()):
         return 'You do not have access to this task, so nothing can be shown.'
-    lines = []
-    a = results.get('agreement', {}).get('agreement')
-    if a:
-        lines.append('Agreement %s, lot %s: current annual charge %s (original %s). Booking desk %s, cut-off %s.'
-                     % (a['source'], a['lot'], inr(a['current']), inr(a['original']), a['desk'], clock_of(a['cutoff'])))
-    p = results.get('price', {}).get('price')
-    if p:
-        lines.append('Best valid quote %s (letter %s): annual %s, an increase of %s (%s), year one %s.'
-                     % (p['quote'], p['letter'], inr(p['annual']), inr(p['increase']),
-                        percent(p['bps']) if p['bps'] is not None else 'n/a', inr(p['year_one'])))
-    elif a:
-        lines.append('No valid quote is on record yet.')
-    s = results.get('approval', {}).get('approval')
-    if s:
-        lines.append('Policy %s: VP sign-off %s, finance sign-off %s, over limit %s, cleared %s, supplier contact paused %s.'
-                     % (s['policy'], s['vp'] or 'none', s['finance'] or 'none', 'yes' if s['over_limit'] else 'no',
-                        'yes' if s['cleared'] else 'no', 'yes' if s['paused'] else 'no'))
-    f = results.get('followup', {}).get('followup')
-    if f:
-        lines.append('Reservation: owner %s, promised by %s, state %s, receipt %s.' % (f['owner'], clock_of(f['due']), f['state'], f['receipt'] or 'none'))
-    n = results.get('next_action', {}).get('next')
-    if n:
-        lines.append('Next action: %s. Reminder: %s%s.' % (n['action'], n['reminder'], ' at ' + clock_of(n['ring']) if n['ring'] else ''))
-    return '\n'.join(lines) or 'There is nothing to show for this task at this time.'
+    return '\n'.join(lines(build(results))) or 'There is nothing to show for this task at this time.'
 
 
 def guard(text: str, results: Results, message: str = '') -> Tuple[str, bool, List[str]]:
-    """(text to show, whether the model text passed, reasons); a failing text is replaced by the template."""
-    bad = violations(text, results, message)
+    """(text to show, whether the model text passed, reasons); a failing text is replaced by the fact lines."""
+    bad = violations(text, build(results), message)
     if bad or not text.strip():
         return template(results), False, bad or ['empty']
     return text, True, []
