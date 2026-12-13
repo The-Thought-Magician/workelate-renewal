@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT))
 
 import server  # noqa: E402
 from renewal import guard, llm, mcp_server, tools  # noqa: E402
+from renewal.drafts import MARK  # noqa: E402
 from renewal.live import open_state  # noqa: E402
 
 PILOT = ROOT / 'challenge' / 'data' / '1000' / 'renewal'
@@ -53,7 +54,8 @@ class ToolTests(Scratch):
         self.assertEqual(tools.call(ctx, 'followup')['followup']['state'], 'overdue')
         nxt = tools.call(ctx, 'next_action')
         self.assertEqual(nxt['next']['action'], 'request_hold')
-        self.assertIn('note', nxt['drafts'])
+        self.assertTrue(nxt['drafts']['supplier_hold']['text'].startswith(MARK))
+        self.assertTrue(nxt['support'] and 'rejected' in nxt)
 
     def test_every_tool_refuses_a_viewer_without_access(self) -> None:
         ctx = self.ctx(viewer='nobody')
@@ -284,6 +286,62 @@ class ServerTests(Scratch):
             self.assertEqual(one[group], two[group])
         self.assertEqual(one['price']['annual'], 5808000)
 
+    def test_answer_has_a_clean_supplier_hold_draft_and_evidence(self) -> None:
+        _, out = self.post('/answer', {'size': '1000', 'question': QUESTION})
+        hold = out['drafts']['supplier_hold']
+        self.assertEqual(hold['kind'], 'supplier_hold')
+        self.assertTrue(hold['subject'].startswith('HOLD PN-N12'))
+        self.assertIn('\n\nHOLD PN-N12 / ', hold['text'])
+        self.assertEqual(hold['leak_check'], {'clean': True, 'found': []})
+        self.assertTrue(out['drafts']['reminder']['leak_check']['clean'])
+        price = out['price']
+        self.assertIn(price['quote'], out['evidence']['support']['price'])
+        self.assertIn(price['letter'], out['evidence']['support']['price'])
+        self.assertEqual(set(out['evidence']), {'support', 'rejected', 'claims'})
+        self.assertEqual(out['q'], QUESTION)
+
+    def test_leaking_supplier_draft_is_withheld_with_a_note(self) -> None:
+        from renewal import drafts
+        leaky = drafts.supplier_hold('PN-N12 price', 'd@s.example', 'Owner')
+        with mock.patch.object(drafts, 'supplier_hold', lambda *a: leaky):
+            _, out = self.post('/answer', {'size': '1000', 'question': QUESTION})
+        self.assertIsNone(out['drafts']['supplier_hold'])
+        self.assertIn('withheld', out['drafts']['note'])
+
+    def test_no_access_gets_no_drafts_or_evidence(self) -> None:
+        _, out = self.post('/answer', self.chat_body(viewer='nobody'))
+        self.assertEqual(out, dict({g: None for g in server.GROUPS}, q=None, drafts=None, evidence=None))
+
+    def test_chat_prompt_holds_only_in_view_ids(self) -> None:
+        prompts = []
+        llm.BACKENDS['fake'] = lambda prompt: prompts.append(prompt) or ('fake', 'See x644f190f879f.', 1, 1)
+        _, out = self.post('/chat', self.chat_body(message='Why? x644f190f879f'))
+        self.assertTrue(out['model_used'])
+        ctx = self.ctx()
+        visible = {r['id'] for r in tools.call(ctx, 'timeline')['records']}
+        prompt_ids = guard.ids_in(prompts[0].split('Tool results (JSON):')[1])
+        own = {self.args[1], self.args[2], ctx.view.room, tools.call(ctx, 'followup')['followup']['owner'], 'mc23e2d4e6a69'}
+        self.assertTrue(prompt_ids <= visible | own, prompt_ids - visible - own)
+        self.assertIn('supplier_hold', prompts[0])
+        self.assertIn('claims', prompts[0])
+
+    def test_event_needs_the_token(self) -> None:
+        q = question_row()
+        with open(PILOT / 'chat.jsonl', encoding='utf-8') as source:
+            row = json.loads(source.readline())
+        row['id'] = 'xddddddddddd0'
+        body = json.dumps({'size': '1000', 'table': 'chat', 'record': row}).encode()
+
+        def send(auth=None):
+            return server.dispatch(self.app, 'POST', '/event', body, 'e', auth=auth)[0]
+        with mock.patch.dict(os.environ):
+            os.environ.pop('RENEWAL_EVENT_TOKEN', None)
+            self.assertEqual(send('Bearer secret'), 403)
+            os.environ['RENEWAL_EVENT_TOKEN'] = 'secret'
+            self.assertEqual(send(), 401)
+            self.assertEqual(send('Bearer wrong'), 401)
+            self.assertEqual(send('Bearer secret'), 200)
+
     def test_only_bundled_sizes(self) -> None:
         self.assertEqual(self.post('/answer', {'size': '../x', 'question': QUESTION})[0], 400)
         self.assertEqual(self.post('/answer', {'size': '1000', 'question': 'missing'})[0], 400)
@@ -344,6 +402,10 @@ class ServerTests(Scratch):
         self.assertLessEqual(len(limiter.seen), 3)
 
     def test_event_reanswers_and_validates(self) -> None:
+        patch = mock.patch.dict(os.environ, {'RENEWAL_EVENT_TOKEN': 'secret'})
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.post = lambda path, body, ip='1.1.1.1': server.dispatch(self.app, 'POST', path, json.dumps(body).encode(), ip, auth='Bearer secret')
         q = question_row()
         bad = {'size': '1000', 'table': 'chat', 'record': {'id': 'c1', 'org': q['org']}}
         self.assertEqual(self.post('/event', bad)[0], 400)

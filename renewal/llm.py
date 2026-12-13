@@ -26,7 +26,8 @@ MAX_OUTPUT = 700
 CACHE_CAP = 256
 INSTRUCTIONS = ('Explain the result below to the person asking, in plain words and a few short sentences. '
                 'Use only the facts, record IDs and numbers in the tool results. Cite record IDs exactly as given. '
-                'Do not approve, sign or book anything and do not state any amount or percentage that is not in the results.')
+                'Do not approve, sign or book anything and do not state any amount or percentage that is not in the results. '
+                'Never write a draft or message; the drafts in the results are fixed templates.')
 
 
 class LLMError(Exception):

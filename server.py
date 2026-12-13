@@ -4,6 +4,7 @@ Routes: GET /health; POST /answer, /chat, /event. Only the two bundled data fold
 """
 from __future__ import annotations
 
+import hmac
 import json
 import os
 import re
@@ -17,7 +18,7 @@ from collections import OrderedDict
 
 from renewal import guard, llm, tools
 from renewal.engine import GROUPS
-from renewal.live import EVENT_TABLES, answers_of, apply_event, open_state
+from renewal.live import EVENT_TABLES, apply_event, open_state
 from renewal.load import stamp
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -33,7 +34,7 @@ SESSION_QUESTIONS = 5
 SESSION_CLOCKS = 10
 SESSION_CITED = 30
 EVIDENCE_PER_TURN = 5
-REASONS = {400: 'Bad Request', 404: 'Not Found', 405: 'Method Not Allowed', 411: 'Length Required', 413: 'Payload Too Large',
+REASONS = {400: 'Bad Request', 401: 'Unauthorized', 403: 'Forbidden', 404: 'Not Found', 405: 'Method Not Allowed', 411: 'Length Required', 413: 'Payload Too Large',
            429: 'Too Many Requests', 500: 'Internal Server Error', 200: 'OK'}
 REQUIRED = {
     'access': ['room', 'at', 'viewer', 'state'], 'chat': ['room', 'at', 'writer', 'text', 'link'],
@@ -110,8 +111,8 @@ class App:
             self.states[size] = open_state(folder, os.path.join(self.overlay_root, size))
         return self.states[size]
 
-    def question(self, size: str, question_id: str) -> Tuple[str, Optional[str]]:
-        """(key, row) of a question in the data folder, found through an id map built on first use."""
+    def question(self, size: str, question_id: str) -> Dict[str, Any]:
+        """A question row of the data folder, found through an id map built on first use."""
         state = self.state(size)
         if size not in self.questions:
             parts = state.index.tables['questions'].parts
@@ -119,7 +120,7 @@ class App:
         key = self.questions[size].get(question_id)
         if key is None:
             raise BadRequest('unknown question')
-        return key
+        return next(r for r in state.index.rows('questions', key) if r['id'] == question_id)
 
     def model_on(self) -> bool:
         return llm.COST.spent_today() < self.daily_usd
@@ -127,18 +128,16 @@ class App:
     def answer(self, body: Body) -> Body:
         size = body.get('size')
         state = self.state(size)
+        qid = None
         if isinstance(body.get('question'), str):
-            key = self.question(size, body['question'])
-            rows = [r for r in answers_of(state, key) if r['q'] == body['question']]
-            result = rows[0]
+            qid = body['question']
+            row = self.question(size, qid)
+            ctx = ctx_of(state, row)
         else:
             ctx = ctx_of(state, body)
-            result = {'q': None}
-            result.update(ctx.groups() if ctx.task is not None else {g: None for g in GROUPS})
-        out = {g: result[g] for g in GROUPS}
-        out['q'] = result['q']
-        out['drafts'] = {'note': tools.DRAFTS_NOTE}
-        return out
+        if not ctx.allowed:
+            return dict({g: None for g in GROUPS}, q=qid, drafts=None, evidence=None)
+        return dict(ctx.groups(), q=qid, drafts=ctx.drafts(), evidence=ctx.evidence())
 
     def chat(self, body: Body) -> Body:
         state = self.state(body.get('size'))
@@ -187,6 +186,17 @@ def ctx_of(state: State, body: Body) -> tools.Ctx:
         raise BadRequest('at is not a time') from None
 
 
+def authorized(header: Optional[str]) -> int:
+    """0 if the bearer token matches RENEWAL_EVENT_TOKEN, 403 if events are disabled, 401 otherwise."""
+    token = os.environ.get('RENEWAL_EVENT_TOKEN')
+    if not token:
+        return 403
+    kind, _, given = (header or '').partition(' ')
+    if kind.lower() == 'bearer' and hmac.compare_digest(given.strip().encode(), token.encode()):
+        return 0
+    return 401
+
+
 def validate_event(table: Any, record: Any) -> None:
     if table not in EVENT_TABLES or not isinstance(record, dict):
         raise BadRequest('table must be one of the data tables and record an object')
@@ -213,7 +223,8 @@ def next_session(session: Body, ctx: tools.Ctx, message: str, cited: List[str]) 
     return out
 
 
-def dispatch(app: App, method: str, path: str, body_bytes: bytes, ip: str, now: Optional[float] = None) -> Tuple[int, Body]:
+def dispatch(app: App, method: str, path: str, body_bytes: bytes, ip: str, now: Optional[float] = None,
+             auth: Optional[str] = None) -> Tuple[int, Body]:
     """(status, payload) of one request; the transport layer only moves bytes."""
     if not app.limiter.allow(ip, time.monotonic() if now is None else now):
         return 429, {'error': 'rate limit'}
@@ -225,6 +236,10 @@ def dispatch(app: App, method: str, path: str, body_bytes: bytes, ip: str, now: 
             return 404, {'error': 'not found'}
         if method != 'POST':
             return 405, {'error': 'method not allowed'}
+        if path == '/event':
+            refused = authorized(auth)
+            if refused:
+                return refused, {'error': 'events are disabled' if refused == 403 else 'unauthorized'}
         try:
             body = json.loads(body_bytes.decode('utf-8'))
         except ValueError:
@@ -261,6 +276,7 @@ class Handler(socketserver.StreamRequestHandler):
         if len(parts) != 3 or len(line) > MAX_LINE:
             return 400, {'error': 'bad request line'}
         length = None
+        auth = None
         for _ in range(MAX_HEADERS):
             header = self.rfile.readline(MAX_LINE + 1)
             if len(header) > MAX_LINE:
@@ -272,6 +288,8 @@ class Handler(socketserver.StreamRequestHandler):
                 if not value.strip().isdigit():
                     return 400, {'error': 'bad content length'}
                 length = int(value.strip())
+            elif name.strip().lower() == 'authorization':
+                auth = value.strip()
             elif name.strip().lower() == 'transfer-encoding':
                 return 400, {'error': 'transfer encoding not supported'}
         else:
@@ -284,7 +302,7 @@ class Handler(socketserver.StreamRequestHandler):
         body = self.rfile.read(length) if length else b''
         if len(body) != (length or 0):
             return 400, {'error': 'short body'}
-        return dispatch(self.app, method, target, body, self.client_address[0])
+        return dispatch(self.app, method, target, body, self.client_address[0], auth=auth)
 
 
 def make_server(app: App, host: str = '127.0.0.1', port: int = 8080) -> socketserver.TCPServer:
