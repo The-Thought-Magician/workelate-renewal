@@ -136,9 +136,9 @@ def template(results: Results) -> str:
     return '\n'.join(lines(build(results))) or 'There is nothing to show for this task at this time.'
 
 
-def guard(text: str, results: Results, message: str = '') -> Tuple[str, bool, List[str]]:
+def guard(text: str, results: Results, message: str = '', staff: Iterable[str] = ()) -> Tuple[str, bool, List[str]]:
     """(text to show, whether the model text passed, reasons); a failing text is replaced by the fact lines."""
-    bad = violations(text, build(results), message, results.get('staff', {}).get('names', ()))
+    bad = violations(text, build(results), message, staff)
     if bad or not text.strip():
         return template(results), False, bad or ['empty']
     return text, True, []

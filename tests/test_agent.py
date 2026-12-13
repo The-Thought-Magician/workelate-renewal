@@ -224,11 +224,13 @@ class FactTests(Scratch):
             self.assertTrue(self.shown(text)[0], text)
 
     def test_a_staff_name_in_no_fact_is_rejected(self) -> None:
-        stranger = self.results['staff']['names'][0]
+        ctx = self.ctx()
+        names = tools.staff_names(ctx)
         known = {n for f in facts.build(self.results) for n in f.names}
-        self.assertNotIn(stranger, known)
-        self.assertFalse(guard.guard('%s owns this.' % stranger, self.results)[1])
-        self.assertTrue(guard.guard('%s owns this.' % stranger, self.results, 'Does %s own it?' % stranger)[1])
+        stranger = next(n for n in names if n not in known)
+        self.assertFalse(guard.guard('%s owns this.' % stranger, self.results, '', names)[1])
+        self.assertTrue(guard.guard('%s owns this.' % stranger, self.results)[1])
+        self.assertTrue(guard.guard('%s owns this.' % stranger, self.results, 'Does %s own it?' % stranger, names)[1])
 
     def test_a_figure_with_the_wrong_label_is_rejected(self) -> None:
         self.assertFalse(self.shown('The current charge is INR 58,08,000.')[0])
@@ -520,6 +522,16 @@ class ServerTests(Scratch):
         self.assertTrue(out['answers'])
         self.assertEqual(os.path.getsize(PILOT / 'chat.jsonl'), before)
         self.assertEqual(self.post('/event', {'size': '1000', 'table': 'chat', 'record': row})[0], 200)
+
+    def test_a_staff_event_clears_the_cached_names_of_its_org(self) -> None:
+        ctx = server.ctx_of(self.app.state('1000'), question_row())
+        names = self.app.staff_of('1000', ctx)
+        self.assertEqual(self.app.staff_of('1000', ctx), names)
+        self.assertIn(('1000', ctx.org), self.app.staff)
+        row = {'id': 'xstaffcache0', 'org': ctx.org, 'name': 'Zed Cacheless', 'email': 'zed@example.com'}
+        self.app.event({'size': '1000', 'table': 'staff', 'record': row})
+        self.assertNotIn(('1000', ctx.org), self.app.staff)
+        self.assertIn('Zed Cacheless', self.app.staff_of('1000', ctx))
 
     def test_overlay_is_under_the_temp_dir_when_not_given(self) -> None:
         import tempfile

@@ -32,6 +32,7 @@ RATE_WINDOW = 60
 RATE_IPS = 1024
 SESSION_BYTES = 4096
 SESSION_QUESTIONS = 5
+STAFF_ORGS = 16
 SESSION_CLOCKS = 10
 SESSION_CITED = 30
 EVIDENCE_PER_TURN = 5
@@ -97,6 +98,7 @@ class App:
         self.states: Dict[str, State] = {}
         self.questions: Dict[str, Dict[str, Any]] = {}
         self.listed: Dict[str, List[Dict[str, Any]]] = {}
+        self.staff: 'OrderedDict[Tuple[str, str], List[str]]' = OrderedDict()
         self.limiter = Limiter(limit=int(os.environ.get('RENEWAL_RATE_LIMIT', RATE_LIMIT)))
         self.daily_usd = float(os.environ.get('RENEWAL_DAILY_USD', '1.0')) if daily_usd is None else daily_usd
 
@@ -135,6 +137,16 @@ class App:
                 rows = (json.loads(line) for line in lines if line.strip())
                 self.listed[size] = [{k: row[k] for k in ('id', 'org', 'viewer', 'task', 'at', 'text')} for row in rows]
         return self.listed[size]
+
+    def staff_of(self, size: str, ctx: tools.Ctx) -> List[str]:
+        """The org's staff names for the guard, kept for the last STAFF_ORGS orgs."""
+        key = (size, ctx.org)
+        if key not in self.staff:
+            self.staff[key] = tools.staff_names(ctx)
+            if len(self.staff) > STAFF_ORGS:
+                self.staff.popitem(last=False)
+        self.staff.move_to_end(key)
+        return self.staff[key]
 
     def model_on(self) -> bool:
         return llm.COST.spent_today() < self.daily_usd
@@ -175,7 +187,7 @@ class App:
                      'history': [q[:300] for q in history]}
             try:
                 draft, _usage = llm.explain(parts)
-                text, used_model, reasons = guard.guard(draft, results, message)
+                text, used_model, reasons = guard.guard(draft, results, message, self.staff_of(body['size'], ctx))
             except llm.LLMError:
                 reasons = ['model unavailable']
         if text is None:
@@ -189,6 +201,8 @@ class App:
         table, record = body.get('table'), body.get('record')
         validate_event(table, record)
         rows = apply_event(state, table, record)
+        if table == 'staff':
+            self.staff.pop((body['size'], record['org']), None)
         if table in ('questions', 'tasks'):
             self.questions.pop(body['size'], None)
         return {'answers': rows}
