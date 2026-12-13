@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import re
 
-from .facts import Fact, build, lines, words
+from .facts import ID_SHAPE, Fact, build, lines, words
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
@@ -11,8 +11,8 @@ if TYPE_CHECKING:
 
     Results = Dict[str, Dict[str, Any]]
 
+SIGN_OFF = re.compile(r'(?:VP|Finance) sign-off')
 WORD_TOKEN = re.compile(r'[a-z]+')
-ID_SHAPE = re.compile(r'\b[a-z]{1,4}[0-9a-f]{12}\b')
 STAMP = re.compile(r'\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:\d{2})?)?')
 NUMBER = re.compile(r'(?P<cur>(?:inr|rs\.?|₹)\s*)?(?P<num>\d[\d,]*(?:\.\d+)?)(?P<unit>\s*(?:%|percent\b|per cent\b|bps\b|basis points\b|lakh\b|crore\b))?', re.I)
 UNIT_SCALE = {'lakh': 100000, 'crore': 10000000}
@@ -74,12 +74,19 @@ def shares(sentence: str, keys: FrozenSet[str]) -> bool:
     return any(a == b or (min(len(a), len(b)) >= 4 and (a.startswith(b) or b.startswith(a))) for a in mine for b in keys)
 
 
-def claims_flag(sentence: str, topic: str) -> Optional[bool]:
-    """What the sentence says about a yes/no topic: its key word, or over/within the limit, read as true unless the sentence has a negation word."""
+def attributed(sentence: str, signers: Iterable[str]) -> bool:
+    return re.search(r'\b(?:finance|vp)\b', sentence.lower()) is not None or any(mentions(sentence, a) for n in signers for a in aliases(n))
+
+
+def claims_flag(sentence: str, topic: str, signers: Iterable[str] = ()) -> Optional[bool]:
+    """What the sentence says about a yes/no topic: its key word, or over/within the limit, read as true unless the sentence has a negation word;
+    a cleared or approved word given to a named signer, finance or the VP says nothing about this quote."""
     low = sentence.lower()
     if topic == 'over':
         hit = OVER.search(low) or WITHIN.search(low)
         return None if not hit else bool(OVER.search(low)) != bool(NEGATION.search(low))
+    if topic == 'cleared' and attributed(sentence, signers):
+        return None
     tokens = WORD_TOKEN.findall(low)
     if not any(t in YES_NO[topic] and (i == 0 or tokens[i - 1] not in QUOTED) for i, t in enumerate(tokens)):
         return None
@@ -106,13 +113,14 @@ def violations(text: str, book: List[Fact], message: str = '', staff: Iterable[s
     for f in book:
         for name in f.names:
             people.setdefault(name, []).append(f)
+    signers = [n for f in book if SIGN_OFF.match(f.line) for n in f.names]
     bad += ['unknown person ' + n for n in sorted(set(staff) - set(people)) if mentions(text, n) and not mentions(message, n)]
     for sentence in sentences(text):
         for name, home in sorted(people.items()):
             if any(mentions(sentence, a) for a in aliases(name)) and not any(shares(sentence, f.keys) for f in home):
                 bad.append('person %s is not labelled like its fact: %s' % (name, home[0].line.split(':')[0]))
         for f in book:
-            if f.flag and claims_flag(sentence, f.flag[0]) not in (None, f.flag[1]):
+            if f.flag and claims_flag(sentence, f.flag[0], signers) not in (None, f.flag[1]):
                 bad.append('sentence disagrees with the fact: %s' % f.line.split(';')[0])
         for value, kind, flagged in numbers_in(sentence):
             if not flagged or matches(abs(value), kind, said):

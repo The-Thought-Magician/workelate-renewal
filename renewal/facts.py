@@ -15,6 +15,10 @@ if TYPE_CHECKING:
 Fact = namedtuple('Fact', 'line keys flag names', defaults=(None, frozenset()))
 
 WORD = re.compile(r'[a-z]+')
+ID_SHAPE = re.compile(r'\b[a-z]{1,4}[0-9a-f]{12}\b')
+EMAIL = re.compile(r'\S+@\S+')
+STOP = frozenset('''about after also annual been charge does from have into kept only that their them then there these this those through
+                    updated what when where which while with year your'''.split())
 RECORD_CAP = 400
 HOLD_REJECTS = 6
 CLAIM = {'claimed', 'claim', 'claims', 'says', 'said', 'stated', 'mail', 'email', 'message'}
@@ -26,7 +30,8 @@ def words(text: str) -> Set[str]:
 
 def fact(line: str, *keys: str, flag: Optional[Tuple[str, bool]] = None, names: Iterable[str] = ()) -> Fact:
     """A line, its label words, an optional (topic, yes/no) the guard enforces, and the person names it gives."""
-    return Fact(line, frozenset(w for k in keys for w in words(k)), flag, frozenset(names))
+    own = words(ID_SHAPE.sub(' ', EMAIL.sub(' ', line))) - words(' '.join(n for n in names if n))
+    return Fact(line, frozenset(w for k in keys for w in words(k)) | {w for w in own if len(w) >= 4 and w not in STOP}, flag, frozenset(names))
 
 
 def person(name: Optional[str], who: str) -> str:
@@ -86,7 +91,7 @@ def price_facts(p: Dict[str, Any], claims: List[Dict[str, Any]]) -> List[Fact]:
 
 
 def approval_facts(s: Dict[str, Any], limits: Dict[str, Any], votes: Dict[str, Any], quote: Optional[str]) -> List[Fact]:
-    sign = 'sign signoff approval approved vp finance said hold decision'
+    sign = 'sign signoff approval approved vp finance said decision'
     out = []
     if limits:
         line = 'Policy %s: increase limit %s, year-one limit %s' % (s['policy'], percent(limits['max_bps'] / 100), inr(limits['year_one_limit']))
@@ -130,7 +135,8 @@ def followup_facts(f: Dict[str, Any], names: Dict[str, Any]) -> List[Fact]:
     name = names.get(f['owner'])
     who = person(name, f['owner'])
     tail = 'through accepted handoff %s' % f['handoff'] if f['handoff'] else 'the task owner; no handoff has been accepted'
-    return [fact('Responsible now: %s, %s' % (who, tail), 'responsible now owner owns own follow followup handoff accepted task promise overdue reservation',
+    return [fact('Responsible now: %s, %s' % (who, tail), 'responsible now owner owns own follow followup handoff accepted task promise overdue reservation '
+                  'needs must should send sends sending request hold act remind reminder before next',
                 names=[name] if name else []),
            fact('Reservation promise: due %s, state %s' % (clock_of(f['due']), f['state']), 'reservation promise promised due state overdue late open kept expired')]
 
