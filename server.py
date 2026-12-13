@@ -181,19 +181,20 @@ class App:
                 asked.append(rid)
         results = tools.run_all(ctx, asked[:EVIDENCE_PER_TURN])
         history = [q for q in session.get('questions', []) if isinstance(q, str)][-SESSION_QUESTIONS:]
-        text, used_model, reasons = None, False, []
+        text, used_model, reasons, blocked = None, False, [], None
         if ctx.allowed and self.model_on():
             parts = {'clock': ctx.at, 'now': clock_of(ctx.at), 'facts': facts.lines(facts.build(results)), 'user': message,
                      'history': [q[:300] for q in history]}
             try:
                 draft, _usage = llm.explain(parts)
                 text, used_model, reasons = guard.guard(draft, results, message, self.staff_of(body['size'], ctx))
+                blocked = None if used_model else draft
             except llm.LLMError:
                 reasons = ['model unavailable']
         if text is None:
             text = guard.template(results)
         cited = sorted(guard.ids_in(text))
-        return {'text': text, 'evidence': cited, 'model_used': used_model, 'guard': reasons,
+        return {'text': text, 'evidence': cited, 'model_used': used_model, 'guard': reasons, 'blocked': blocked,
                 'session': next_session(session, ctx, message, cited)}
 
     def event(self, body: Body) -> Body:
