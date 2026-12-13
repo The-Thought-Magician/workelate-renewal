@@ -75,6 +75,13 @@ class Hosted(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual({g: body[g] for g in GROUPS}, {g: expected[g] for g in GROUPS})
 
+    def test_answer_names_the_staff_it_mentions(self) -> None:
+        _, body, _ = call('/answer', 'POST', {'size': '1000', 'question': QUESTION})
+        self.assertEqual(body['people'][body['followup']['owner']], 'Arjun Mehta')
+        self.assertTrue(all(isinstance(name, str) and name for name in body['people'].values()))
+        _, hidden, _ = call('/answer', 'POST', {'size': '1000', 'question': 'x1c2d4486a21a'})
+        self.assertEqual(hidden['people'], {})
+
     def test_questions_list_and_chat_by_question(self) -> None:
         with mock.patch.dict(os.environ, {'RENEWAL_CHAT_KEY': KEY}):
             status, rows, _ = call('/questions', QUERY_STRING='size=1000')

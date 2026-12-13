@@ -406,7 +406,7 @@ class ServerTests(Scratch):
 
     def test_no_access_gets_no_drafts_or_evidence(self) -> None:
         _, out = self.post('/answer', self.chat_body(viewer='nobody'))
-        self.assertEqual(out, dict({g: None for g in server.GROUPS}, q=None, drafts=None, evidence=None))
+        self.assertEqual(out, dict({g: None for g in server.GROUPS}, q=None, drafts=None, evidence=None, people={}))
 
     def test_chat_prompt_holds_only_in_view_ids(self) -> None:
         prompts = []

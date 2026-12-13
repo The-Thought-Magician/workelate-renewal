@@ -162,8 +162,8 @@ class App:
         else:
             ctx = ctx_of(state, body)
         if not ctx.allowed:
-            return dict({g: None for g in GROUPS}, q=qid, drafts=None, evidence=None)
-        return dict(ctx.groups(), q=qid, drafts=ctx.drafts(), evidence=ctx.evidence())
+            return dict({g: None for g in GROUPS}, q=qid, drafts=None, evidence=None, people={})
+        return dict(ctx.groups(), q=qid, drafts=ctx.drafts(), evidence=ctx.evidence(), people=people_of(ctx))
 
     def chat(self, body: Body) -> Body:
         state = self.state(body.get('size'))
@@ -216,6 +216,24 @@ class App:
         if table in ('questions', 'tasks'):
             self.questions.pop(body['size'], None)
         return {'answers': rows}
+
+
+def people_of(ctx: tools.Ctx) -> Dict[str, str]:
+    """Names of the staff the answer names: viewer, owner, sign-off authors, handoff target and chat claim authors."""
+    from renewal.view import seen
+    out = ctx.explained()
+    wanted = [ctx.viewer, (out['followup'] or {}).get('owner')]
+    approval = out['approval'] or {}
+    signed = {a for a in (approval.get('vp'), approval.get('finance')) if a}
+    wanted += [r['by'] for r in seen(ctx.live_view(), 'signoffs') if r['id'] in signed]
+    wanted += [r['to'] for r in seen(ctx.live_view(), 'handoffs') if r['id'] == (out['followup'] or {}).get('handoff')]
+    wanted += [c['by'] for c in out['claims'] if c['table'] == 'chat']
+    people = {}
+    for who in wanted:
+        row = ctx.live_view().store.staff(ctx.org, who) if isinstance(who, str) else None
+        if row:
+            people[who] = row['name']
+    return people
 
 
 def ctx_of(state: State, body: Body) -> tools.Ctx:
