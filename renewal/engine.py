@@ -53,8 +53,7 @@ def answer(store: Store, question: Record) -> Answer:
     }
 
 
-def serialize(result: Answer) -> str:
-    return json.dumps(result, allow_nan=False)
+serialize = json.JSONEncoder(allow_nan=False).encode
 
 
 def answer_partition(index: Index, key: Key) -> List[str]:
@@ -63,18 +62,21 @@ def answer_partition(index: Index, key: Key) -> List[str]:
     return [serialize(answer(store, q)) for q in index.rows('questions', key)]
 
 
-def partition_digest(index: Index, key: Key, staff: Dict[str, str]) -> str:
-    """Hash of the raw lines every answer of a partition depends on: its kept rows, its questions, its org's staff."""
+def digest_of(index: Index, names: List[str], key: Key) -> str:
     import hashlib
     whole = hashlib.sha256()
-    for name in sorted(index.tables):
-        if name != 'staff':
-            whole.update(name.encode() + b'\0')
-            for line in index.lines(name, key):
-                whole.update(line)
+    for name in names:
+        whole.update(name.encode() + b'\0')
+        for chunk in index.chunks(name, key):
+            whole.update(chunk)
+    return whole.hexdigest()
+
+
+def partition_digest(index: Index, key: Key, staff: Dict[str, str]) -> str:
+    """Hash of the raw bytes every answer of a partition depends on: its kept rows, its questions, its org's staff."""
     if key[0] not in staff:
-        staff[key[0]] = hashlib.sha256(b''.join(index.lines('staff', (key[0], None)))).hexdigest()
-    return whole.hexdigest() + staff[key[0]]
+        staff[key[0]] = digest_of(index, ['staff'], (key[0], None))
+    return digest_of(index, [name for name in sorted(index.tables) if name != 'staff'], key) + staff[key[0]]
 
 
 def cache_path(cache_dir: str, key: Key) -> str:

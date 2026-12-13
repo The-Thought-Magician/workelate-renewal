@@ -22,6 +22,7 @@ ROOM_TABLES = ['access', 'chat', 'documents', 'handoffs', 'mail', 'policy', 'rem
 SCAN_ORDER = ['tasks'] + ROOM_TABLES + ['staff', 'questions']
 LEN_BITS = 24
 LEN_MASK = (1 << LEN_BITS) - 1
+CHUNK = 1 << 16
 STR = rb'"([^"\\]*)"'
 HEADS = {
     'room': re.compile(rb'\{"id": ?' + STR + rb', ?"org": ?' + STR + rb', ?"room": ?' + STR),
@@ -147,12 +148,22 @@ class Index:
         tasks = self.tables['tasks']
         return {who: head('tasks', read_at(self.handles['tasks'], p))[2] for who, p in tasks.ids.items()}
 
-    def lines(self, name: str, key: Key) -> Iterator[bytes]:
-        """Raw lines of the kept rows of one partition, in file order."""
+    def chunks(self, name: str, key: Key) -> Iterator[bytes]:
+        """The bytes of the kept rows of one partition in file order, neighbouring lines read together."""
         table = self.tables[name]
+        start = size = 0
         for packed in table.parts.get(key, ()):
-            if packed >> LEN_BITS not in table.dropped:
-                yield read_at(self.handles[name], packed)
+            offset, length = packed >> LEN_BITS, packed & LEN_MASK
+            if offset in table.dropped:
+                continue
+            if size and offset == start + size and size + length <= CHUNK:
+                size += length
+                continue
+            if size:
+                yield read_at(self.handles[name], start << LEN_BITS | size)
+            start, size = offset, length
+        if size:
+            yield read_at(self.handles[name], start << LEN_BITS | size)
 
     def rows(self, name: str, key: Key) -> List[Record]:
         table = self.tables[name]
