@@ -32,7 +32,7 @@ python3 run.py challenge/data/1000/renewal > out/pilot.jsonl
 python3 demo.py challenge/data/1000/renewal --question x29e267e6f08b
 python3 demo.py challenge/data/1000/renewal --replay <task id>
 python3 server.py --port 8080
-python3 -m unittest tests.test_engine tests.test_mutations tests.test_evidence tests.test_agent tests.test_live_claude tests.test_vercel
+python3 -m unittest tests.test_engine tests.test_mutations tests.test_evidence tests.test_agent tests.test_live_claude tests.test_vercel tests.test_bench_model
 python3 bench.py --runs 5 --sizes 1000 10000
 ```
 
