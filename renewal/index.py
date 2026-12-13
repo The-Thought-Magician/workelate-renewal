@@ -23,6 +23,7 @@ SCAN_ORDER = ['tasks'] + ROOM_TABLES + ['staff', 'questions']
 LEN_BITS = 24
 LEN_MASK = (1 << LEN_BITS) - 1
 CHUNK = 1 << 16
+OVERLAY = 1 << 39
 STR = rb'"([^"\\]*)"'
 HEADS = {
     'room': re.compile(rb'\{"id": ?' + STR + rb', ?"org": ?' + STR + rb', ?"room": ?' + STR),
@@ -112,8 +113,10 @@ def scan_table(path: str, name: str, rooms: Dict[str, Optional[str]], keep_ids: 
 class Index:
     """All tables indexed by byte offset; rows are parsed only for the partition asked for."""
 
-    def __init__(self, folder: Any, keep_ids: bool = False) -> None:
+    def __init__(self, folder: Any, keep_ids: bool = False, overlay: Optional[Any] = None) -> None:
         self.folder = os.fspath(folder)
+        self.overlay = os.fspath(overlay) if overlay is not None else None
+        self.overlay_handles: Dict[str, Any] = {}
         self.keep_ids = keep_ids
         self.tables: Dict[str, Table] = {}
         self.rooms: Dict[str, Optional[str]] = {}
@@ -127,6 +130,11 @@ class Index:
             if name == 'tasks':
                 self.rooms = self.task_rooms()
         self.counts = Counts(duplicates, conflicts)
+        if self.overlay is not None:
+            os.makedirs(self.overlay, exist_ok=True)
+            for table in self.tables.values():
+                table.size = OVERLAY
+            self.replay_overlay()
 
     def __enter__(self) -> 'Index':
         return self
@@ -135,7 +143,7 @@ class Index:
         self.close()
 
     def close(self) -> None:
-        for handle in self.handles.values():
+        for handle in list(self.handles.values()) + list(self.overlay_handles.values()):
             handle.close()
 
     def path(self, name: str) -> str:
@@ -143,7 +151,7 @@ class Index:
 
     def task_rooms(self) -> Dict[str, Optional[str]]:
         tasks = self.tables['tasks']
-        return {who: head('tasks', read_at(self.handles['tasks'], p))[2] for who, p in tasks.ids.items()}
+        return {who: head('tasks', self.read('tasks', p))[2] for who, p in tasks.ids.items()}
 
     def chunks(self, name: str, key: Key) -> Iterator[bytes]:
         """The bytes of the kept rows of one partition in file order, neighbouring lines read together."""
@@ -157,21 +165,21 @@ class Index:
                 size += length
                 continue
             if size:
-                yield read_at(self.handles[name], start << LEN_BITS | size)
+                yield self.read(name, start << LEN_BITS | size)
             start, size = offset, length
         if size:
-            yield read_at(self.handles[name], start << LEN_BITS | size)
+            yield self.read(name, start << LEN_BITS | size)
 
     def rows(self, name: str, key: Key) -> List[Record]:
         table = self.tables[name]
-        return [stamp(json.loads(read_at(self.handles[name], p)), p >> LEN_BITS)
+        return [stamp(json.loads(self.read(name, p)), p >> LEN_BITS)
                 for p in table.parts.get(key, ()) if p >> LEN_BITS not in table.dropped]
 
     def row(self, name: str, org: str, record_id: str) -> Optional[Record]:
         packed = self.tables[name].ids.get(ident(org, record_id))
         if packed is None:
             return None
-        return stamp(json.loads(read_at(self.handles[name], packed)), packed >> LEN_BITS)
+        return stamp(json.loads(self.read(name, packed)), packed >> LEN_BITS)
 
     def store(self, key: Key) -> Store:
         """A Store holding only this partition's rows; the task and staff rows are read on demand."""
@@ -192,6 +200,10 @@ class Index:
     def append(self, name: str, record: Record) -> Tuple[Key, List[Key]]:
         """Add one record under the batch dedupe rule: the event's partition and every partition whose rows changed."""
         line = json.dumps(record, separators=(',', ':'), allow_nan=False).encode()
+        return self.register(name, line, None)
+
+    def register(self, name: str, line: bytes, offset: Optional[int]) -> Tuple[Key, List[Key]]:
+        """Index a line as if appended to the table; it is written to the overlay unless it is already there at offset."""
         row = json.loads(line)
         org, rid, third = head(name, line)
         table = self.tables[name]
@@ -201,13 +213,14 @@ class Index:
         old = table.ids.get(who) if name != 'questions' else None
         wins = True
         if old is not None:
-            previous = json.loads(read_at(self.handles[name], old))
+            previous = json.loads(self.read(name, old))
             if previous == row:
                 return event, []
             wins = recorded(stamp(row, table.size)) >= recorded(stamp(previous, old >> LEN_BITS))
             if wins:
                 changed.append((org, previous.get('room')))
-        offset = self.write(name, line)
+        if offset is None:
+            offset = self.write(name, line)
         packed = offset << LEN_BITS | (len(line) + 1)
         table.size = offset + len(line) + 1
         if not wins:
@@ -223,18 +236,50 @@ class Index:
         part.append(packed)
         if name == 'tasks' and self.rooms.get(who) != third:
             self.rooms[who] = third
-            self.tables['questions'], _ = scan_table(self.path('questions'), 'questions', self.rooms, False)
+            self.rekey_questions()
             changed.append((org, None))
         return event, changed
 
+    def rekey_questions(self) -> None:
+        """Regroup every question by the room its task has now."""
+        table = self.tables['questions']
+        packs = sorted(p for part in table.parts.values() for p in part)
+        table.parts = {}
+        for packed in packs:
+            org, _, task = head('questions', self.read('questions', packed))
+            table.parts.setdefault((org, self.rooms.get(ident(org, task))), array('Q')).append(packed)
+
     def write(self, name: str, line: bytes) -> int:
-        """Append a line to the table file, first closing an unterminated last line; returns its offset."""
-        with open(self.path(name), 'a+b') as out:
-            end = out.seek(0, 2)
-            if end:
-                out.seek(end - 1)
-                if out.read(1) != b'\n':
-                    out.write(b'\n')
-                    end += 1
+        """Append a line to the overlay file of a table; returns its offset."""
+        if self.overlay is None:
+            raise ValueError('no overlay folder: the input folder is never written')
+        with open(self.overlay_path(name), 'ab') as out:
             out.write(line + b'\n')
-        return end
+        return self.tables[name].size
+
+    def replay_overlay(self) -> None:
+        """Index the events an earlier state left in the overlay, dropping a torn last line."""
+        for name in SCAN_ORDER:
+            path = self.overlay_path(name)
+            if not os.path.exists(path):
+                continue
+            good = OVERLAY
+            with open(path, 'rb') as lines:
+                for line in lines:
+                    if not line.endswith(b'\n'):
+                        break
+                    self.register(name, line[:-1], good)
+                    good += len(line)
+            os.truncate(path, good - OVERLAY)
+
+    def overlay_path(self, name: str) -> str:
+        return os.path.join(self.overlay, name + '.jsonl')
+
+    def read(self, name: str, packed: int) -> bytes:
+        """The bytes of a position, from the input file or from the overlay file."""
+        offset = packed >> LEN_BITS
+        if offset < OVERLAY:
+            return read_at(self.handles[name], packed)
+        if name not in self.overlay_handles:
+            self.overlay_handles[name] = open(self.overlay_path(name), 'rb', buffering=0)
+        return read_at(self.overlay_handles[name], (offset - OVERLAY) << LEN_BITS | packed & LEN_MASK)

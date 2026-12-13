@@ -353,18 +353,17 @@ class LiveTests(TempFolder):
 
     def check(self, name: str, row: dict, expected_q: set) -> None:
         wanted = self.reference(name, row)
-        state = open_state(self.folder)
+        state = open_state(self.folder, self.scratch / 'overlay')
         self.addCleanup(state.close)
         got = by_q(apply_event(state, name, row))
         self.assertEqual(set(got), expected_q)
         self.assertEqual(got, {q: wanted[q] for q in expected_q})
-        self.assertEqual(by_q(run(self.folder)[0]), wanted)
 
     def test_event_matches_a_batch_run_on_the_appended_folder(self) -> None:
         self.check('mail', hold('m1', '2026-12-14T15:00+05:30'), {'q1'})
 
     def test_event_changes_only_its_own_room(self) -> None:
-        state = open_state(self.folder)
+        state = open_state(self.folder, self.scratch / 'overlay')
         self.addCleanup(state.close)
         before = by_q(answers_of(state, ('O', 'R2')))
         got = apply_event(state, 'mail', hold('m1', '2026-12-14T15:00+05:30'))
@@ -373,13 +372,36 @@ class LiveTests(TempFolder):
         self.assertEqual(by_q(answers_of(state, ('O', 'R2'))), before)
 
     def test_applying_a_duplicate_changes_nothing(self) -> None:
-        state = open_state(self.folder)
+        state = open_state(self.folder, self.scratch / 'overlay')
         self.addCleanup(state.close)
         row = hold('m1', '2026-12-14T15:00+05:30')
         first = apply_event(state, 'mail', row)
-        size = (self.folder / 'mail.jsonl').stat().st_size
+        size = (self.scratch / 'overlay' / 'mail.jsonl').stat().st_size
         self.assertEqual(apply_event(state, 'mail', row), first)
-        self.assertEqual((self.folder / 'mail.jsonl').stat().st_size, size)
+        self.assertEqual((self.scratch / 'overlay' / 'mail.jsonl').stat().st_size, size)
+
+    def test_input_files_are_never_modified(self) -> None:
+        def snapshot() -> dict:
+            return {p.name: (p.read_bytes(), p.stat().st_mtime_ns) for p in self.folder.iterdir()}
+
+        before = snapshot()
+        state = open_state(self.folder, self.scratch / 'overlay')
+        self.addCleanup(state.close)
+        apply_event(state, 'mail', hold('m1', '2026-12-14T15:00+05:30'))
+        apply_event(state, 'staff', {'id': 'own', 'org': 'O', 'email': 'new@x.example'})
+        apply_event(state, 'questions', {'id': 'q3', 'org': 'O', 'viewer': 'lead', 'task': 't2', 'at': '2026-12-14T15:00+05:30'})
+        self.assertEqual(snapshot(), before)
+
+    def test_a_reopened_state_sees_the_overlay_events(self) -> None:
+        state = open_state(self.folder, self.scratch / 'overlay')
+        expected = apply_event(state, 'mail', hold('m1', '2026-12-14T15:00+05:30'))
+        state.close()
+        with (self.scratch / 'overlay' / 'mail.jsonl').open('ab') as torn:
+            torn.write(b'{"id":"half')
+        again = open_state(self.folder, self.scratch / 'overlay')
+        self.addCleanup(again.close)
+        self.assertEqual(answers_of(again, ('O', 'R')), expected)
+        self.assertEqual(apply_event(again, 'mail', hold('m1', '2026-12-14T15:00+05:30')), expected)
 
     def test_differing_repeat_keeps_the_later_at(self) -> None:
         append(self.folder, 'mail', hold('m1', '2026-12-14T15:00+05:30'))
@@ -389,7 +411,7 @@ class LiveTests(TempFolder):
     def test_earlier_at_repeat_loses(self) -> None:
         append(self.folder, 'mail', hold('m1', '2026-12-14T15:00+05:30'))
         before = by_q(run(self.folder)[0])
-        state = open_state(self.folder)
+        state = open_state(self.folder, self.scratch / 'overlay')
         self.addCleanup(state.close)
         self.assertEqual(by_q(apply_event(state, 'mail', hold('m1', '2026-12-14T14:00+05:30', sender='x@y.example'))), {'q1': before['q1']})
 
@@ -397,7 +419,7 @@ class LiveTests(TempFolder):
         append(self.folder, 'mail', hold('m1', '2026-12-14T15:00+05:30'))
         moved = dict(hold('m1', '2026-12-14T15:10+05:30'), room='R2')
         wanted = self.reference('mail', moved)
-        state = open_state(self.folder)
+        state = open_state(self.folder, self.scratch / 'overlay')
         self.addCleanup(state.close)
         answers_of(state, ('O', 'R'))
         self.assertEqual(by_q(apply_event(state, 'mail', moved)), {'q2': wanted['q2']})
@@ -417,7 +439,7 @@ class LiveTests(TempFolder):
         append(self.folder, 'questions', orphan)
         task = {'id': 't9', 'org': 'O', 'room': 'R2', 'at': '2026-12-11T00:00+05:30', 'source': 'src2', 'owner': 'own',
                 'due': '2026-12-14T15:30+05:30'}
-        state = open_state(self.folder)
+        state = open_state(self.folder, self.scratch / 'overlay')
         self.addCleanup(state.close)
         self.assertEqual(by_q(answers_of(state, ('O', None)))['q9']['agreement'], None)
         wanted = self.reference('tasks', task)
@@ -425,13 +447,13 @@ class LiveTests(TempFolder):
         self.assertEqual(by_q(answers_of(state, ('O', None))), {})
 
     def test_unknown_table_is_refused(self) -> None:
-        state = open_state(self.folder)
+        state = open_state(self.folder, self.scratch / 'overlay')
         self.addCleanup(state.close)
         with self.assertRaises(ValueError):
             apply_event(state, 'nope', {'id': 'x', 'org': 'O'})
 
     def test_cache_is_capped(self) -> None:
-        state = open_state(self.folder, capacity=1)
+        state = open_state(self.folder, self.scratch / 'overlay', capacity=1)
         self.addCleanup(state.close)
         answers_of(state, ('O', 'R'))
         answers_of(state, ('O', 'R2'))

@@ -95,7 +95,7 @@ def warm_update(source: str, scratch: str, runs: int) -> float:
             with open(os.path.join(folder, 'signoffs.jsonl'), encoding='utf-8') as signoffs:
                 record = json.loads(signoffs.readline())
             record['decision'] = 'revised'
-            state = open_state(folder)
+            state = open_state(folder, folder + '-overlay')
             answers_of(state, (record['org'], record['room']))
             started = time.perf_counter()
             apply_event(state, 'signoffs', record)

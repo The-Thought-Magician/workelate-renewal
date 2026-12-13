@@ -1,4 +1,4 @@
-"""State for a long-lived server: offsets on disk plus a capped cache of answered partitions."""
+"""State for a long-lived server: input offsets, an event overlay and a capped cache of answered partitions."""
 from __future__ import annotations
 
 import json
@@ -21,8 +21,8 @@ EVENT_TABLES = frozenset(ROOM_TABLES + ['staff', 'tasks', 'questions'])
 class State:
     """Offset index of the folder and an LRU of serialized answers per (org, room)."""
 
-    def __init__(self, folder: Any, capacity: int = 64) -> None:
-        self.index = Index(folder, keep_ids=True)
+    def __init__(self, folder: Any, overlay: Any, capacity: int = 64) -> None:
+        self.index = Index(folder, keep_ids=True, overlay=overlay)
         self.capacity = capacity
         self.cache: 'OrderedDict[Key, List[str]]' = OrderedDict()
 
@@ -30,8 +30,9 @@ class State:
         self.index.close()
 
 
-def open_state(folder: Any, capacity: int = 64) -> State:
-    return State(folder, capacity)
+def open_state(folder: Any, overlay: Any, capacity: int = 64) -> State:
+    """Open a folder read-only; new events are appended under overlay, a writable folder of the caller's choice."""
+    return State(folder, overlay, capacity)
 
 
 def answers_of(state: State, key: Key) -> List[Answer]:
