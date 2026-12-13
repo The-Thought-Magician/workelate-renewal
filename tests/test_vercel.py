@@ -117,6 +117,10 @@ class Hosted(unittest.TestCase):
             _, shown, _ = call('/record', 'POST', dict(body, id=seen), {'X-Renewal-Key': KEY})
             self.assertTrue(shown['visible'])
             self.assertEqual(shown['record']['id'], seen)
+            owner = call('/answer', 'POST', {'size': '1000', 'question': QUESTION})[1]['followup']['owner']
+            _, person, _ = call('/record', 'POST', dict(body, id=owner), {'X-Renewal-Key': KEY})
+            self.assertEqual((person['table'], person['record']['name']), ('staff', 'Arjun Mehta'))
+            self.assertEqual(call('/record', 'POST', dict(body, id=owner, question='x1c2d4486a21a'), {'X-Renewal-Key': KEY})[1], {'visible': False})
             self.assertEqual(call('/record', 'POST', dict(body, id='nope'), {'X-Renewal-Key': KEY})[1], {'visible': False})
             self.assertEqual(call('/record', 'POST', dict(body, id=5), {'X-Renewal-Key': KEY})[0], 400)
 

@@ -204,7 +204,12 @@ class App:
             raise BadRequest('question and id must be strings')
         ctx = ctx_of(state, self.question(body['size'], body['question']))
         result = tools.evidence(ctx, record_id)
-        return result if result.get('visible') else {'visible': False}
+        if result.get('visible'):
+            return result
+        named = people_of(ctx) if ctx.allowed else {}
+        if record_id in named:
+            return {'ok': True, 'visible': True, 'table': 'staff', 'record': {'id': record_id, 'name': named[record_id]}}
+        return {'visible': False}
 
     def event(self, body: Body) -> Body:
         state = self.state(body.get('size'))
