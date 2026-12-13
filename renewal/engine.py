@@ -1,24 +1,30 @@
 """Answer questions: group assembly, per-partition caching and the unindexed baseline."""
-import hashlib
+from __future__ import annotations
+
 import json
+import os
+import re
 import time
-from pathlib import Path
-from typing import Any, Dict, List, NamedTuple, Optional, Tuple
+from collections import namedtuple
 
-from .load import Db, Record, format_time, load
+from .index import LEN_BITS, Index
+from .load import format_time, load
 from .rules import approval, contract, followup, next_action, quote
-from .view import Store, View, has_access, indexed_store, scan_store
+from .view import View, has_access, scan_store
 
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from typing import Any, Callable, Dict, List, Optional, Tuple
+
+    from .index import Key
+    from .load import Record
+    from .view import Store
+
+    Answer = Dict[str, Any]
+
+CACHE_NAME = re.compile(r'[0-9a-f]{32}\.jsonl')
 GROUPS = ['agreement', 'price', 'approval', 'followup', 'next']
-Answer = Dict[str, Any]
-
-
-class RunStats(NamedTuple):
-    recomputed: int
-    total: int
-    seconds: float
-    duplicates: int
-    conflicts: int
+RunStats = namedtuple('RunStats', 'recomputed total seconds duplicates conflicts')
 
 
 def empty() -> Answer:
@@ -49,62 +55,96 @@ def answer(store: Store, question: Record) -> Answer:
     }
 
 
-def partition_of(store: Store, question: Record) -> Tuple[str, Optional[str]]:
-    task = store.task(question['org'], question['task'])
-    return question['org'], task['room'] if task else None
+serialize = json.JSONEncoder(allow_nan=False).encode
 
 
-def digest(rows: List[Record]) -> str:
-    lines = sorted(json.dumps(r, sort_keys=True) for r in rows)
-    return hashlib.sha256('\n'.join(lines).encode()).hexdigest()
+def answer_partition(index: Index, key: Key) -> List[str]:
+    """Serialized answers of one partition's questions, in file order."""
+    store = index.store(key)
+    return [serialize(answer(store, q)) for q in index.rows('questions', key)]
 
 
-def partition_hashes(db: Db, keys: List[Tuple[str, Optional[str]]], questions: Dict[Tuple[str, Optional[str]], List[Record]]) -> Dict[Tuple[str, Optional[str]], str]:
-    """Content hash of everything a partition's answers can depend on."""
-    wanted = set(keys)
-    rows: Dict[Tuple[str, Optional[str]], List[Record]] = {k: list(questions[k]) for k in wanted}
-    org_staff: Dict[str, List[Record]] = {}
-    for name, table in db.tables.items():
-        for row in table:
-            if name == 'staff':
-                org_staff.setdefault(row['org'], []).append(row)
-            elif (row['org'], row.get('room')) in wanted:
-                rows[(row['org'], row['room'])].append(row)
-    staff = {org: digest(r) for org, r in org_staff.items()}
-    return {k: digest(rows[k]) + staff.get(k[0], '') for k in wanted}
+def digest_of(index: Index, names: List[str], key: Key) -> str:
+    import hashlib
+    whole = hashlib.sha256()
+    for name in names:
+        whole.update(name.encode() + b'\0')
+        for chunk in index.chunks(name, key):
+            whole.update(chunk)
+    return whole.hexdigest()
 
 
-def run(folder: Path, baseline: bool = False, cache_dir: Optional[Path] = None) -> Tuple[List[Answer], RunStats]:
+def partition_digest(index: Index, key: Key, staff: Dict[str, str]) -> str:
+    """Hash of the raw bytes every answer of a partition depends on: its kept rows, its questions, its org's staff."""
+    if key[0] not in staff:
+        staff[key[0]] = digest_of(index, ['staff'], (key[0], None))
+    return digest_of(index, [name for name in sorted(index.tables) if name != 'staff'], key) + staff[key[0]]
+
+
+def cache_path(cache_dir: str, key: Key) -> str:
+    import hashlib
+    return os.path.join(cache_dir, hashlib.sha256(('%s\0%s' % key).encode()).hexdigest()[:32] + '.jsonl')
+
+
+def cached_lines(path: str, digest: str, count: int) -> Optional[List[str]]:
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding='utf-8') as source:
+        lines = source.read().split('\n')
+    return lines[1:-1] if lines[0] == digest and len(lines) == count + 2 else None
+
+
+def partition_lines(index: Index, key: Key, directory: Optional[str], staff: Dict[str, str]) -> Tuple[List[str], bool]:
+    """Serialized answers of a partition and whether they were computed now rather than read from its cache file."""
+    if directory is None:
+        return answer_partition(index, key), True
+    path = cache_path(directory, key)
+    digest = partition_digest(index, key, staff)
+    lines = cached_lines(path, digest, len(index.tables['questions'].parts[key]))
+    if lines is not None:
+        return lines, False
+    lines = answer_partition(index, key)
+    with open(path, 'w', encoding='utf-8') as out:
+        out.write(digest + '\n' + ''.join(line + '\n' for line in lines))
+    return lines, True
+
+
+def stream(folder: Any, emit: Callable[[str], None], baseline: bool = False, cache_dir: Optional[Any] = None) -> RunStats:
+    """Emit one serialized answer per question in question-file order, as soon as every earlier one is ready."""
     started = time.perf_counter()
-    db = load(folder)
     if baseline:
+        db = load(folder)
         store = scan_store(db)
-        answers = [answer(store, q) for q in db.questions]
-        return answers, RunStats(len(db.questions), len(db.questions), time.perf_counter() - started, db.duplicates, db.conflicts)
-    store = indexed_store(db)
-    groups: Dict[Tuple[str, Optional[str]], List[Record]] = {}
-    for q in db.questions:
-        groups.setdefault(partition_of(store, q), []).append(q)
-    cached: Dict[str, Any] = {}
-    cache_file = cache_dir / 'answers.json' if cache_dir else None
-    if cache_file and cache_file.exists():
-        cached = json.loads(cache_file.read_text(encoding='utf-8'))
-    hashes = partition_hashes(db, list(groups), groups) if cache_dir else {}
-    results: Dict[str, Answer] = {}
-    fresh: Dict[str, Any] = {}
-    recomputed = 0
-    for key, questions in groups.items():
-        name = '%s|%s' % key
-        entry = cached.get(name)
-        if cache_dir and entry and entry['hash'] == hashes[key]:
-            part = entry['answers']
-        else:
-            part = {q['id']: answer(store, q) for q in questions}
-            recomputed += 1
-        results.update(part)
-        fresh[name] = {'hash': hashes.get(key), 'answers': part}
-    if cache_dir and cache_file:
-        cache_dir.mkdir(parents=True, exist_ok=True)
-        cache_file.write_text(json.dumps(fresh), encoding='utf-8')
-    answers = [results[q['id']] for q in db.questions]
-    return answers, RunStats(recomputed, len(groups), time.perf_counter() - started, db.duplicates, db.conflicts)
+        for q in db.questions:
+            emit(serialize(answer(store, q)))
+        return RunStats(len(db.questions), len(db.questions), time.perf_counter() - started, db.duplicates, db.conflicts)
+    directory = os.fspath(cache_dir) if cache_dir is not None else None
+    if directory is not None:
+        os.makedirs(directory, exist_ok=True)
+    with Index(folder) as index:
+        parts = index.tables['questions'].parts
+        order = sorted(p >> LEN_BITS for part in parts.values() for p in part)
+        pending: Dict[int, str] = {}
+        staff: Dict[str, str] = {}
+        following = recomputed = 0
+        for key in sorted(parts, key=lambda k: parts[k][0]):
+            lines, fresh = partition_lines(index, key, directory, staff)
+            recomputed += fresh
+            for packed, line in zip(parts[key], lines):
+                pending[packed >> LEN_BITS] = line
+            while following < len(order) and order[following] in pending:
+                emit(pending.pop(order[following]))
+                following += 1
+        if directory is not None:
+            wanted = {cache_path(directory, key) for key in parts}
+            for name in os.listdir(directory):
+                if CACHE_NAME.fullmatch(name) and os.path.join(directory, name) not in wanted:
+                    os.remove(os.path.join(directory, name))
+        return RunStats(recomputed, len(parts), time.perf_counter() - started, *index.counts)
+
+
+def run(folder: Any, baseline: bool = False, cache_dir: Optional[Any] = None) -> Tuple[List[Answer], RunStats]:
+    """Every answer as a dict, for callers that want them all at once."""
+    lines: List[str] = []
+    stats = stream(folder, lines.append, baseline, cache_dir)
+    return [json.loads(line) for line in lines], stats

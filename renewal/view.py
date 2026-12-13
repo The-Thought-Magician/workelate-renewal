@@ -1,36 +1,16 @@
 """The single read path: a View shows only what is visible and in force at its clock."""
-from typing import Callable, Dict, List, NamedTuple, Optional, Tuple
+from __future__ import annotations
 
-from .load import Db, Record
+from collections import namedtuple
 
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from typing import Dict, List, Optional, Tuple
 
-class Store(NamedTuple):
-    rows: Callable[[str, str, str], List[Record]]
-    task: Callable[[str, str], Optional[Record]]
-    staff: Callable[[str, str], Optional[Record]]
+    from .load import Db, Record
 
-
-class View(NamedTuple):
-    store: Store
-    org: str
-    room: str
-    viewer: str
-    t: int
-
-
-def indexed_store(db: Db) -> Store:
-    """Lookups through (org, room) and id indexes built once."""
-    rooms: Dict[Tuple[str, str, str], List[Record]] = {}
-    for name, rows in db.tables.items():
-        if name in ('staff', 'tasks'):
-            continue
-        for row in rows:
-            rooms.setdefault((name, row['org'], row['room']), []).append(row)
-    tasks = {(r['org'], r['id']): r for r in db.tables['tasks']}
-    staff = {(r['org'], r['id']): r for r in db.tables['staff']}
-    return Store(lambda org, room, table: rooms.get((table, org, room), []),
-                 lambda org, task: tasks.get((org, task)),
-                 lambda org, who: staff.get((org, who)))
+Store = namedtuple('Store', 'rows task staff')
+View = namedtuple('View', 'store org room viewer t')
 
 
 def scan_store(db: Db) -> Store:
