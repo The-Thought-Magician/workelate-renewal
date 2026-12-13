@@ -51,6 +51,24 @@ function Verdict({ answer }: { answer: Answer }) {
   );
 }
 
+function AgentCard({ agent }: { agent: NonNullable<Answer['agent']> }) {
+  return (
+    <Card aria-labelledby="card-agent" className="gap-2 p-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <CardTitle id="card-agent" className="text-base">Agent reply</CardTitle>
+        <Chips
+          chips={[
+            agent.called ? { key: 'called', tone: 'good', label: 'Called the answer tool' } : { key: 'called', tone: 'warn', label: 'Did not call the tool' },
+            agent.blocked ? { key: 'guard', tone: 'warn', label: 'Guard blocked it: plain facts shown' } : { key: 'guard', tone: 'good', label: 'Guard passed' },
+          ]}
+        />
+      </div>
+      <p className="m-0 whitespace-pre-wrap text-sm leading-relaxed">{agent.shown}</p>
+      <p className="m-0 text-xs text-muted-foreground">From the Gemini agent run (run.py --agent). The model only words the facts. The answer above comes from the tool.</p>
+    </Card>
+  );
+}
+
 function Legend() {
   return (
     <Collapsible className="rounded-md border bg-card text-sm">
@@ -190,6 +208,7 @@ export function AnswerView({ answer, names, before, beforeLabel }: { answer: Ans
   return (
     <div className="flex flex-col gap-5">
       <Verdict answer={answer} />
+      {answer.agent ? <AgentCard agent={answer.agent} /> : null}
       <div className="flex flex-col gap-2">
         <Chips chips={chipsOf(answer)} />
         <Legend />

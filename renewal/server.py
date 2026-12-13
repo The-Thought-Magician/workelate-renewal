@@ -203,9 +203,9 @@ class App:
         else:
             ctx = ctx_of(state, body)
         if not ctx.allowed:
-            return dict({g: None for g in GROUPS}, q=qid, drafts=None, evidence=None, people={}, approval_detail=None)
+            return dict({g: None for g in GROUPS}, q=qid, drafts=None, evidence=None, people={}, approval_detail=None, agent=None)
         return dict(ctx.groups(), q=qid, drafts=ctx.drafts(), evidence=with_summaries(ctx, ctx.evidence()), people=people_of(ctx),
-                                         approval_detail=approval_detail(ctx))
+                    approval_detail=approval_detail(ctx), agent=agent_reply(size, qid))
 
     def chat(self, body: Body) -> Body:
         state = self.state(body.get('size'))
@@ -311,6 +311,21 @@ def with_summaries(ctx: tools.Ctx, evidence: Dict[str, Any]) -> Dict[str, Any]:
     rejected = {g: [dict(r, summary=summary_of(ctx, r['table'], rows[(r['table'], r['id'])]) if (r['table'], r['id']) in rows else None)
                     for r in items] for g, items in evidence['rejected'].items()}
     return dict(evidence, rejected=rejected)
+
+
+AGENT_REPLIES: Dict[str, Dict[str, Any]] = {}
+
+
+def agent_reply(size: Any, qid: Optional[str]) -> Optional[Dict[str, Any]]:
+    """The saved reply of the Gemini agent run (run.py --agent) for a pilot question, or None."""
+    if size != '1000' or qid is None:
+        return None
+    if not AGENT_REPLIES:
+        with open(os.path.join(ROOT, 'renewal', 'agent-replies.jsonl'), encoding='utf-8') as source:
+            for line in source:
+                row = json.loads(line)
+                AGENT_REPLIES[row['q']] = {k: row[k] for k in ('called', 'blocked', 'shown')}
+    return AGENT_REPLIES.get(qid)
 
 
 def approval_detail(ctx: tools.Ctx) -> Optional[Dict[str, Any]]:

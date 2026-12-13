@@ -53,6 +53,7 @@ export type Answer = {
   drafts: { reminder: Draft | null; supplier_hold: Draft | null; note: string | null } | null;
   people?: Record<string, string>;
   approval_detail?: ApprovalDetail | null;
+  agent?: { called: boolean; blocked: boolean; shown: string } | null;
   evidence: { support: Record<string, string[]>; rejected: Record<string, Rejected[]>; claims: Claim[] } | null;
 };
 export type ChatReply = {
