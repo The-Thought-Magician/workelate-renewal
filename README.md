@@ -12,7 +12,7 @@ This repo holds the challenge kit, the design and the research behind it.
 | --- | --- |
 | `challenge/` | The participant kit, unchanged: story, case file, data guide, starter, checker and data for 1,000 and 10,000 people. |
 | `docs/architecture/` | The architecture diagram. `architecture.py` draws `architecture.html`; the PNG is exported from it. |
-| `docs/plan/` | The plan page published as a claude.ai artifact, with its copy of the diagram. |
+| `docs/plan/` | The plan page published as an artifact, with its copy of the diagram. |
 | `docs/research/agent-memory.md` | Which memory design the agent should use, with the four research notes it draws on in `agent-memory-notes/`. |
 
 ## Check an output file

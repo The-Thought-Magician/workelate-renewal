@@ -1,10 +1,9 @@
-"""One explain() over three back ends, with a cost log and a replay cache. Keys come from the environment only."""
+"""One explain() over a swappable back end, with a cost log and a replay cache. Keys come from the environment only."""
 from __future__ import annotations
 
 import hashlib
 import json
 import os
-import subprocess
 from collections import OrderedDict
 from datetime import datetime, timezone
 
@@ -18,9 +17,7 @@ if TYPE_CHECKING:
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent'
-ANTHROPIC_URL = 'https://api.anthropic.com/v1/messages'
 GEMINI = 'gemini-3.1-flash-lite'
-HAIKU = 'claude-haiku-5-5'
 TIMEOUT = 30
 MAX_OUTPUT = 700
 CACHE_CAP = 256
@@ -84,31 +81,6 @@ def gemini(model: str, prompt: str) -> Raw:
     text = ''.join(p.get('text', '') for p in parts if not p.get('thought'))
     meta = data.get('usageMetadata', {})
     return text.strip(), int(meta.get('promptTokenCount', 0)), int(meta.get('candidatesTokenCount', 0)) + int(meta.get('thoughtsTokenCount', 0))
-
-
-def anthropic(model: str, prompt: str) -> Raw:
-    key = os.environ.get('ANTHROPIC_API_KEY')
-    if not key:
-        raise LLMError('ANTHROPIC_API_KEY is not set')
-    data = post_json(ANTHROPIC_URL, {'x-api-key': key, 'anthropic-version': '2023-06-01'},
-                     {'model': model, 'max_tokens': MAX_OUTPUT, 'messages': [{'role': 'user', 'content': prompt}]})
-    text = ''.join(b.get('text', '') for b in data['content'] if b.get('type') == 'text')
-    return text.strip(), int(data['usage']['input_tokens']), int(data['usage']['output_tokens'])
-
-
-def claude_cli(model: str, prompt: str) -> Raw:
-    config = os.path.join(state_dir(), 'empty-mcp.json')
-    with open(config, 'w', encoding='utf-8') as out:
-        out.write('{"mcpServers": {}}')
-    dropped = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'GEMINI_API_KEY')
-    env = {name: value for name, value in os.environ.items() if name not in dropped}
-    system = 'Explain only the given results. Never write drafts or messages. Cite only the record IDs given.'
-    done = subprocess.run(['claude', '-p', '--system-prompt', system, '--model', 'haiku', '--tools', '', '--strict-mcp-config', '--mcp-config', config,
-                           '--no-session-persistence', '--output-format', 'json'],
-                          input=prompt, capture_output=True, text=True, timeout=120, check=True, env=env, cwd=state_dir())
-    data = json.loads(done.stdout)
-    usage = data.get('usage', {})
-    return str(data['result']).strip(), int(usage.get('input_tokens', 0)), int(usage.get('output_tokens', 0))
 
 
 class Lru:
@@ -187,21 +159,7 @@ def gemini_back_end(prompt: str) -> Tuple[str, str, int, int]:
     return GEMINI, text, tokens_in, tokens_out
 
 
-def anthropic_back_end(prompt: str) -> Tuple[str, str, int, int]:
-    text, tokens_in, tokens_out = anthropic(HAIKU, prompt)
-    return HAIKU, text, tokens_in, tokens_out
-
-
-def claude_cli_back_end(prompt: str) -> Tuple[str, str, int, int]:
-    text, tokens_in, tokens_out = claude_cli('haiku', prompt)
-    return 'claude_cli', text, tokens_in, tokens_out
-
-
-BACKENDS.update({
-    'gemini': gemini_back_end,
-    'anthropic': anthropic_back_end,
-    'claude_cli': claude_cli_back_end,
-})
+BACKENDS['gemini'] = gemini_back_end
 
 
 def explain(parts: Dict[str, Any]) -> Tuple[str, Usage]:
@@ -220,7 +178,7 @@ def explain(parts: Dict[str, Any]) -> Tuple[str, Usage]:
     import urllib.error
     try:
         model, text, tokens_in, tokens_out = BACKENDS[backend](render(parts))
-    except (LLMError, urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as error:
+    except (LLMError, urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError, IndexError) as error:
         COST.append(dict(usage_log({'backend': backend, 'model': None, 'input_tokens': 0, 'output_tokens': 0, 'usd': 0.0,
                                     'cached': False, 'error': True}), t=now))
         raise LLMError(type(error).__name__) from None

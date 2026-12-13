@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 import server  # noqa: E402
-from renewal import guard, llm, mcp_server, tools  # noqa: E402
+from renewal import guard, llm, tools  # noqa: E402
 from renewal.drafts import MARK  # noqa: E402
 from renewal.live import open_state  # noqa: E402
 
@@ -199,69 +199,13 @@ class LlmTests(Scratch):
     def test_price_table(self) -> None:
         table = json.loads((ROOT / 'renewal' / 'models.json').read_text())
         self.assertEqual(table['gemini-3.1-flash-lite'], {'input': 0.25, 'output': 1.5})
-        self.assertEqual(table['claude-haiku-5-5'], {'input': 0.1, 'output': 0.5})
+        self.assertEqual(set(table), {'gemini-3.1-flash-lite', 'gemini-3.5-flash-lite'})
         self.assertNotIn('gemma-4-26b-a4b-it', table)
 
     def test_cost_log_day_total_is_read_from_the_file(self) -> None:
         llm.explain(self.parts)
         fresh = llm.CostLog(str(self.dir / 'cost.jsonl'))
         self.assertGreater(fresh.spent_today(), 0)
-
-
-class ClaudeCliTests(Scratch):
-    def test_subscription_run_has_no_bare_and_no_api_key(self):
-        reply = mock.Mock(stdout=json.dumps({'result': ' ok ', 'usage': {'input_tokens': 3, 'output_tokens': 2}}))
-        env = {'ANTHROPIC_API_KEY': 'sk-test', 'ANTHROPIC_AUTH_TOKEN': 'token', 'GEMINI_API_KEY': 'key', 'KEEP': '1', 'RENEWAL_HOME': str(self.dir)}
-        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(llm.subprocess, 'run', return_value=reply) as run:
-            result = llm.claude_cli('haiku', 'prompt')
-        args, kwargs = run.call_args
-        self.assertNotIn('--bare', args[0])
-        self.assertIn('--system-prompt', args[0])
-        for name in ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'GEMINI_API_KEY'):
-            self.assertNotIn(name, kwargs['env'])
-        self.assertEqual(kwargs['env']['KEEP'], '1')
-        self.assertEqual(kwargs['cwd'], str(self.dir))
-        self.assertEqual(result, ('ok', 3, 2))
-
-
-class McpTests(Scratch):
-    def exchange(self, messages: list) -> list:
-        sink = io.StringIO()
-        mcp_server.serve(self.state, io.StringIO(''.join(json.dumps(m) + '\n' for m in messages)), sink)
-        return [json.loads(line) for line in sink.getvalue().splitlines()]
-
-    def test_scripted_session(self) -> None:
-        org, viewer, task, at = self.args
-        out = self.exchange([
-            {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 't', 'version': '1'}}},
-            {'jsonrpc': '2.0', 'method': 'notifications/initialized'},
-            {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list'},
-            {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call', 'params': {'name': 'price', 'arguments': {'org': org, 'viewer': viewer, 'task': task, 'at': at}}},
-            {'jsonrpc': '2.0', 'id': 4, 'method': 'tools/call', 'params': {'name': 'nope', 'arguments': {}}},
-            {'jsonrpc': '2.0', 'id': 5, 'method': 'tools/call', 'params': {'name': 'price', 'arguments': {'org': org}}},
-            {'jsonrpc': '2.0', 'id': 6, 'method': 'bogus'},
-        ])
-        self.assertEqual([m['id'] for m in out], [1, 2, 3, 4, 5, 6])
-        self.assertEqual(out[0]['result']['protocolVersion'], '2025-06-18')
-        self.assertIn('tools', out[0]['result']['capabilities'])
-        listed = out[1]['result']['tools']
-        self.assertEqual(len(listed), 8)
-        self.assertTrue(all(t['inputSchema']['type'] == 'object' and t['description'] for t in listed))
-        call = out[2]['result']
-        self.assertFalse(call['isError'])
-        self.assertEqual(json.loads(call['content'][0]['text'])['price']['bps'], 1000)
-        self.assertEqual(out[3]['error']['code'], -32602)
-        self.assertTrue(out[4]['result']['isError'])
-        self.assertEqual(out[5]['error']['code'], -32601)
-
-    def test_unknown_version_gets_the_latest_supported(self) -> None:
-        out = self.exchange([{'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {'protocolVersion': '1999-01-01'}}])
-        self.assertEqual(out[0]['result']['protocolVersion'], mcp_server.VERSIONS[0])
-
-    def test_garbage_line_is_a_parse_error(self) -> None:
-        sink = io.StringIO()
-        mcp_server.serve(self.state, io.StringIO('not json\n'), sink)
-        self.assertEqual(json.loads(sink.getvalue())['error']['code'], -32700)
 
 
 class ServerTests(Scratch):
@@ -472,21 +416,6 @@ class ServerTests(Scratch):
         self.assertTrue(big.startswith(b'HTTP/1.1 413'))
         self.assertTrue(talk(b'POST /answer HTTP/1.1\r\n\r\n').startswith(b'HTTP/1.1 411'))
         self.assertTrue(talk(b'garbage\r\n\r\n').startswith(b'HTTP/1.1 400'))
-
-
-@unittest.skipUnless(os.environ.get('RENEWAL_LIVE') == '1', 'set RENEWAL_LIVE=1 for the claude_cli smoke test')
-class LiveSmoke(Scratch):
-    def test_claude_cli_explains_and_replay_is_free(self) -> None:
-        with mock.patch.dict(os.environ, {'RENEWAL_LLM': 'claude_cli', 'RENEWAL_HOME': str(self.dir)}), \
-                mock.patch.object(llm, 'CACHE', llm.Lru()), mock.patch.object(llm, 'COST', llm.CostLog(str(self.dir / 'cost.jsonl'))):
-            ctx = self.ctx()
-            results = tools.run_all(ctx, [])
-            parts = {'clock': ctx.at, 'answer': results, 'user': 'Are the buses booked?', 'history': []}
-            text, usage = llm.explain(parts)
-            shown, _, _ = guard.guard(text, results)
-            self.assertTrue(shown)
-            self.assertFalse(usage['cached'])
-            self.assertTrue(llm.explain(parts)[1]['cached'])
 
 
 if __name__ == '__main__':
