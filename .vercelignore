@@ -5,3 +5,4 @@ tests/
 docs/
 out/
 **/checks.jsonl
+web/
