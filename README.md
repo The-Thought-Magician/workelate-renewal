@@ -38,6 +38,8 @@ Run every command from the repo root.
 
 ```sh
 python3 run.py challenge/data/1000/renewal > out/pilot.jsonl
+python3 run.py challenge/data/1000/renewal --agent-count
+python3 run.py challenge/data/1000/renewal --agent > out/pilot-agent.jsonl
 python3 scripts/demo.py challenge/data/1000/renewal --question x29e267e6f08b
 python3 scripts/demo.py challenge/data/1000/renewal --replay <task id>
 python3 -m renewal.server --port 8080
@@ -48,6 +50,7 @@ python3 scripts/bench.py --runs 5 --sizes 1000 10000
 `run.py` prints one JSON answer per question and needs only the data folder.
 It reads the folder through a byte-offset index, one partition at a time.
 `--baseline` runs the unindexed scan with byte-identical output.
+`--agent` sends every question through a model in two Gemini Batch jobs, one tool call and one plain reply each, and still prints the same answers, while the replies go to `out/agent-replies.jsonl` (change it with `--replies`) and `--agent-count` prints the projected cost without generating anything.
 `scripts/demo.py` shows one answer or one task replay as readable text. Nothing is sent or booked.
 `renewal/server.py` is the local JSON server.
 `scripts/bench.py` fills the timing table on this machine.
