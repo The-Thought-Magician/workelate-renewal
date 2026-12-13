@@ -8,10 +8,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-import server  # noqa: E402
+from renewal import server  # noqa: E402
 from api import index  # noqa: E402
 from renewal import llm  # noqa: E402
 from renewal.engine import GROUPS, stream  # noqa: E402

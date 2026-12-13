@@ -6,10 +6,10 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
-import bench_model  # noqa: E402
+from scripts import bench_model  # noqa: E402
 from renewal import llm  # noqa: E402
 
 PILOT = str(ROOT / 'challenge' / 'data' / '1000' / 'renewal')

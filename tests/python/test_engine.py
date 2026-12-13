@@ -10,7 +10,7 @@ from fractions import Fraction
 from pathlib import Path
 from unittest import mock
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 
 from renewal import engine  # noqa: E402
@@ -44,7 +44,7 @@ def fixture(folder: Path, extra: dict, question_at: str = '2026-12-14T16:00+05:3
 
 
 def run_all(extra: dict, question_at: str = '2026-12-14T16:00+05:30', text: str = AGREEMENT) -> list:
-    with tempfile.TemporaryDirectory(dir=str(ROOT / 'tests')) as folder:
+    with tempfile.TemporaryDirectory(dir=str(ROOT / 'tests' / 'python')) as folder:
         fixture(Path(folder), extra, question_at, text)
         answers, _ = run(Path(folder))
     return answers
@@ -205,7 +205,7 @@ class ExtractionTests(unittest.TestCase):
 
 class BoundaryTests(unittest.TestCase):
     def test_access_grant_inclusive_revoke_exclusive(self) -> None:
-        with tempfile.TemporaryDirectory(dir=str(ROOT / 'tests')) as folder:
+        with tempfile.TemporaryDirectory(dir=str(ROOT / 'tests' / 'python')) as folder:
             revoke = {'id': 'a2', 'org': 'O', 'room': 'R', 'at': '2026-12-14T16:00+05:30', 'viewer': 'lead', 'state': 'revoke'}
             fixture(Path(folder), {'access': [revoke]})
             store = scan_store(load(Path(folder)))
@@ -258,7 +258,7 @@ class ModeTests(unittest.TestCase):
         self.assertEqual(self.run_cli(), self.run_cli())
 
     def test_cache_gives_same_answers(self) -> None:
-        with tempfile.TemporaryDirectory(dir=str(ROOT / 'tests')) as cache:
+        with tempfile.TemporaryDirectory(dir=str(ROOT / 'tests' / 'python')) as cache:
             first = self.run_cli('--cache', cache)
             self.assertEqual(first, self.run_cli('--cache', cache))
             self.assertEqual(first, self.run_cli())
@@ -287,7 +287,7 @@ def by_q(rows: list) -> dict:
 
 class TempFolder(unittest.TestCase):
     def setUp(self) -> None:
-        holder = tempfile.TemporaryDirectory(dir=str(ROOT / 'tests'))
+        holder = tempfile.TemporaryDirectory(dir=str(ROOT / 'tests' / 'python'))
         self.addCleanup(holder.cleanup)
         self.folder = Path(holder.name) / 'data'
         self.folder.mkdir()
