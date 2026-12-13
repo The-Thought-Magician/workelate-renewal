@@ -1,12 +1,15 @@
 """Meaning-based reading of agreement text, charge lines and mail addresses; all keyword sets live here."""
+from __future__ import annotations
+
 import re
 import sys
+from collections import namedtuple
 from fractions import Fraction
 from functools import lru_cache
-from typing import List, NamedTuple, Optional, Tuple
 
 from .load import parse_time
 
+CACHE_SIZE = 256
 LOT_WORDS = ('schedule', 'lot')
 LOT_STOP = frozenset('the a an of and to is are for no number code ref id followed by with this that shall applies under'.split())
 DESK_WORDS = frozenset('booking reservation reservations reserve hold desk book'.split())
@@ -34,17 +37,12 @@ SENTENCES = re.compile(r'(?<=[.!?;])\s+|\n+')
 LINE = re.compile(r'^\s*([^|:\d₹]+?)\s*[|:]\s*(?:inr|rs\.?|₹)?\s*(\d[\d,]*(?:\.\d+)?)\s*[|/,-]?\s*(.*?)\s*$', re.I)
 
 
-class Charge(NamedTuple):
-    kind: str
-    amount: Fraction
-    term: str
+Charge = namedtuple('Charge', 'kind amount term')
+SourceTerms = namedtuple('SourceTerms', 'lot desk cutoff sender')
 
-
-class SourceTerms(NamedTuple):
-    lot: Optional[str]
-    desk: Optional[str]
-    cutoff: Optional[int]
-    sender: Optional[str]
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from typing import List, Optional, Tuple
 
 
 def warn(ref: str, message: str) -> None:
@@ -70,7 +68,7 @@ def find_stamp(sentence: str) -> Optional[int]:
     return parse_time(found.group(0).replace(' ', 'T')) if found else None
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=CACHE_SIZE)
 def source_terms(ref: str, text: str, typed: Tuple[Optional[str], ...]) -> SourceTerms:
     """Schedule code, booking desk, cut-off and supplier sender: typed fields first, else by sentence role."""
     lot, desk, cutoff, sender = typed
@@ -121,7 +119,7 @@ def term_of(printed: str) -> Optional[str]:
     return None
 
 
-@lru_cache(maxsize=None)
+@lru_cache(maxsize=CACHE_SIZE)
 def charges(text: str, ref: str = '?') -> Tuple[Charge, ...]:
     """Counted priced lines; a line whose term is not recognised is reported and left out."""
     out = []
@@ -138,11 +136,13 @@ def charges(text: str, ref: str = '?') -> Tuple[Charge, ...]:
     return tuple(out)
 
 
+@lru_cache(maxsize=CACHE_SIZE)
 def yearly(text: str, kind: str, ref: str = '?') -> Fraction:
     """Recurring charge of a kind over 12 months: monthly lines times 12, yearly lines as printed."""
     return sum((c.amount * (12 if c.term == 'month' else 1) for c in charges(text, ref) if c.kind == kind and c.term != 'once'), Fraction(0))
 
 
+@lru_cache(maxsize=CACHE_SIZE)
 def once(text: str, kind: str, ref: str = '?') -> Fraction:
     """Sum of a kind's lines as printed, whatever their term."""
     return sum((c.amount for c in charges(text, ref) if c.kind == kind), Fraction(0))

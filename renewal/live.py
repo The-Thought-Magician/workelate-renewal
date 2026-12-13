@@ -1,11 +1,19 @@
 """State for a long-lived server: offsets on disk plus a capped cache of answered partitions."""
+from __future__ import annotations
+
 import json
 from collections import OrderedDict
-from typing import Any, List
 
-from .engine import Answer, answer_partition
-from .index import ROOM_TABLES, Index, Key
-from .load import Record
+from .engine import answer_partition
+from .index import ROOM_TABLES, Index
+
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from typing import Any, List
+
+    from .engine import Answer
+    from .index import Key
+    from .load import Record
 
 EVENT_TABLES = frozenset(ROOM_TABLES + ['staff', 'tasks', 'questions'])
 

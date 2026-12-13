@@ -1,17 +1,27 @@
 """Byte-offset index over the table files: exact dedupe, then one (org, room) partition read at a time."""
+from __future__ import annotations
+
 import json
 import os
 import re
 from array import array
-from typing import Any, Dict, Iterator, List, NamedTuple, Optional, Set, Tuple
+from collections import namedtuple
 
-from .load import Record, dedupe, recorded, stamp
+from .load import dedupe, recorded, stamp
 from .view import Store
+
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from typing import Any, Dict, Iterator, List, Optional, Set, Tuple
+
+    from .load import Record
+
+    Key = Tuple[str, Optional[str]]
 
 ROOM_TABLES = ['access', 'chat', 'documents', 'handoffs', 'mail', 'policy', 'reminders', 'signoffs']
 SCAN_ORDER = ['tasks'] + ROOM_TABLES + ['staff', 'questions']
-SHIFT = 40
-MASK = (1 << SHIFT) - 1
+LEN_BITS = 24
+LEN_MASK = (1 << LEN_BITS) - 1
 STR = rb'"([^"\\]*)"'
 HEADS = {
     'room': re.compile(rb'\{"id": ?' + STR + rb', ?"org": ?' + STR + rb', ?"room": ?' + STR),
@@ -19,23 +29,21 @@ HEADS = {
     'questions': re.compile(rb'\{"id": ?' + STR + rb', ?"org": ?' + STR + rb', ?"viewer": ?' + STR + rb', ?"task": ?' + STR),
 }
 
-Key = Tuple[str, Optional[str]]
-
 
 class Table:
-    """Offsets per partition in file order, the copies that lost dedupe, and the kept copy of each id."""
+    """Line positions per partition in file order, the offsets of copies that lost dedupe, and the kept copy of each id.
+
+    A position packs a line's byte offset and length: offset << 24 | length.
+    """
 
     def __init__(self) -> None:
         self.parts: Dict[Key, 'array[int]'] = {}
         self.dropped: Set[int] = set()
         self.ids: Dict[str, int] = {}
-        self.count = 0
         self.size = 0
 
 
-class Counts(NamedTuple):
-    duplicates: int
-    conflicts: int
+Counts = namedtuple('Counts', 'duplicates conflicts')
 
 
 def ident(org: Any, record_id: Any) -> str:
@@ -57,8 +65,8 @@ def head(name: str, line: bytes) -> Tuple[Any, Any, Any]:
 
 
 def read_at(handle: Any, packed: int) -> bytes:
-    handle.seek(packed & MASK)
-    return handle.readline()
+    handle.seek(packed >> LEN_BITS)
+    return handle.read(packed & LEN_MASK)
 
 
 def scan_table(path: str, name: str, rooms: Dict[str, Optional[str]], keep_ids: bool) -> Tuple[Table, Counts]:
@@ -66,12 +74,14 @@ def scan_table(path: str, name: str, rooms: Dict[str, Optional[str]], keep_ids: 
     table = Table()
     extra: Dict[str, List[int]] = {}
     first = table.ids
-    offset = n = 0
+    offset = 0
     with open(path, 'rb') as lines:
         for line in lines:
             if not line.isspace():
                 org, rid, third = head(name, line)
-                packed = n << SHIFT | offset
+                if len(line) > LEN_MASK:
+                    raise ValueError('%s: a line is longer than %d bytes' % (path, LEN_MASK))
+                packed = offset << LEN_BITS | len(line)
                 if name == 'questions':
                     key = (org, rooms.get(ident(org, third)))
                 else:
@@ -85,16 +95,15 @@ def scan_table(path: str, name: str, rooms: Dict[str, Optional[str]], keep_ids: 
                 if part is None:
                     part = table.parts[key] = array('Q')
                 part.append(packed)
-                n += 1
             offset += len(line)
-        table.count, table.size = n, offset
+        table.size = offset
         repeats = differing = 0
         if extra:
             packs = sorted(p for group in extra.values() for p in group)
-            rows = [stamp(json.loads(read_at(lines, p)), p >> SHIFT) for p in packs]
+            rows = [stamp(json.loads(read_at(lines, p)), p >> LEN_BITS) for p in packs]
             unique, repeats, differing = dedupe(rows)
             table.dropped = {r['_n'] for r in rows} - {r['_n'] for r in unique}
-            where = {p >> SHIFT: p for p in packs}
+            where = {p >> LEN_BITS: p for p in packs}
             for row in unique:
                 first[ident(row.get('org'), row['id'])] = where[row['_n']]
     if not keep_ids and name not in ('tasks', 'staff'):
@@ -116,7 +125,7 @@ class Index:
             self.tables[name], counts = scan_table(self.path(name), name, self.rooms, keep_ids)
             duplicates += counts.duplicates
             conflicts += counts.conflicts
-            self.handles[name] = open(self.path(name), 'rb')
+            self.handles[name] = open(self.path(name), 'rb', buffering=0)
             if name == 'tasks':
                 self.rooms = self.task_rooms()
         self.counts = Counts(duplicates, conflicts)
@@ -142,19 +151,19 @@ class Index:
         """Raw lines of the kept rows of one partition, in file order."""
         table = self.tables[name]
         for packed in table.parts.get(key, ()):
-            if packed >> SHIFT not in table.dropped:
+            if packed >> LEN_BITS not in table.dropped:
                 yield read_at(self.handles[name], packed)
 
     def rows(self, name: str, key: Key) -> List[Record]:
         table = self.tables[name]
-        return [stamp(json.loads(read_at(self.handles[name], p)), p >> SHIFT)
-                for p in table.parts.get(key, ()) if p >> SHIFT not in table.dropped]
+        return [stamp(json.loads(read_at(self.handles[name], p)), p >> LEN_BITS)
+                for p in table.parts.get(key, ()) if p >> LEN_BITS not in table.dropped]
 
     def row(self, name: str, org: str, record_id: str) -> Optional[Record]:
         packed = self.tables[name].ids.get(ident(org, record_id))
         if packed is None:
             return None
-        return stamp(json.loads(read_at(self.handles[name], packed)), packed >> SHIFT)
+        return stamp(json.loads(read_at(self.handles[name], packed)), packed >> LEN_BITS)
 
     def store(self, key: Key) -> Store:
         """A Store holding only this partition's rows; the task and staff rows are read on demand."""
@@ -180,7 +189,6 @@ class Index:
         table = self.tables[name]
         event: Key = (org, self.rooms.get(ident(org, third)) if name == 'questions' else third)
         changed: List[Key] = [event]
-        order = table.count
         who = ident(org, rid)
         old = table.ids.get(who) if name != 'questions' else None
         wins = True
@@ -188,17 +196,17 @@ class Index:
             previous = json.loads(read_at(self.handles[name], old))
             if previous == row:
                 return event, []
-            wins = recorded(stamp(row, order)) >= recorded(stamp(previous, old >> SHIFT))
+            wins = recorded(stamp(row, table.size)) >= recorded(stamp(previous, old >> LEN_BITS))
             if wins:
                 changed.append((org, previous.get('room')))
         offset = self.write(name, line)
-        packed = order << SHIFT | offset
-        table.count, table.size = order + 1, offset + len(line) + 1
+        packed = offset << LEN_BITS | (len(line) + 1)
+        table.size = offset + len(line) + 1
         if not wins:
-            table.dropped.add(order)
+            table.dropped.add(offset)
             return event, []
         if old is not None:
-            table.dropped.add(old >> SHIFT)
+            table.dropped.add(old >> LEN_BITS)
         if name != 'questions' and (name in ('tasks', 'staff') or self.keep_ids):
             table.ids[who] = packed
         part = table.parts.get(event)

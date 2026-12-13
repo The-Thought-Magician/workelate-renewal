@@ -1,15 +1,22 @@
 """Pure functions from a View to each of the five result groups."""
-from fractions import Fraction
-from typing import Any, Dict, List, Optional
+from __future__ import annotations
 
-from .load import Record
+from fractions import Fraction
+
 from .text import addresses, once, source_terms, yearly
-from .view import View, in_force, latest, seen
+from .view import in_force, latest, seen
+
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from typing import Any, Dict, List, Optional
+
+    from .load import Record
+    from .view import View
+
+    Terms = Dict[str, Any]
 
 PAUSE = 'Pause supplier contact'
 REMIND_BEFORE = 15 * 60
-
-Terms = Dict[str, Any]
 
 
 def whole(value: Fraction) -> int:

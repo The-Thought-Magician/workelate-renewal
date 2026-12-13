@@ -1,21 +1,16 @@
 """The single read path: a View shows only what is visible and in force at its clock."""
-from typing import Callable, Dict, List, NamedTuple, Optional, Tuple
+from __future__ import annotations
 
-from .load import Db, Record
+from collections import namedtuple
 
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from typing import Dict, List, Optional, Tuple
 
-class Store(NamedTuple):
-    rows: Callable[[str, str, str], List[Record]]
-    task: Callable[[str, str], Optional[Record]]
-    staff: Callable[[str, str], Optional[Record]]
+    from .load import Db, Record
 
-
-class View(NamedTuple):
-    store: Store
-    org: str
-    room: str
-    viewer: str
-    t: int
+Store = namedtuple('Store', 'rows task staff')
+View = namedtuple('View', 'store org room viewer t')
 
 
 def indexed_store(db: Db) -> Store:

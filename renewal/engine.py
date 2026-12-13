@@ -1,24 +1,28 @@
 """Answer questions: group assembly, per-partition caching and the unindexed baseline."""
+from __future__ import annotations
+
 import json
 import os
 import time
-from typing import Any, Callable, Dict, List, NamedTuple, Optional, Tuple
+from collections import namedtuple
 
-from .index import SHIFT, Index, Key
-from .load import Record, format_time, load
+from .index import LEN_BITS, Index
+from .load import format_time, load
 from .rules import approval, contract, followup, next_action, quote
-from .view import Store, View, has_access, scan_store
+from .view import View, has_access, scan_store
+
+TYPE_CHECKING = False
+if TYPE_CHECKING:
+    from typing import Any, Callable, Dict, List, Optional, Tuple
+
+    from .index import Key
+    from .load import Record
+    from .view import Store
+
+    Answer = Dict[str, Any]
 
 GROUPS = ['agreement', 'price', 'approval', 'followup', 'next']
-Answer = Dict[str, Any]
-
-
-class RunStats(NamedTuple):
-    recomputed: int
-    total: int
-    seconds: float
-    duplicates: int
-    conflicts: int
+RunStats = namedtuple('RunStats', 'recomputed total seconds duplicates conflicts')
 
 
 def empty() -> Answer:
@@ -86,6 +90,21 @@ def cached_lines(path: str, digest: str, count: int) -> Optional[List[str]]:
     return lines[1:-1] if lines[0] == digest and len(lines) == count + 2 else None
 
 
+def partition_lines(index: Index, key: Key, directory: Optional[str], staff: Dict[str, str]) -> Tuple[List[str], bool]:
+    """Serialized answers of a partition and whether they were computed now rather than read from its cache file."""
+    if directory is None:
+        return answer_partition(index, key), True
+    path = cache_path(directory, key)
+    digest = partition_digest(index, key, staff)
+    lines = cached_lines(path, digest, len(index.tables['questions'].parts[key]))
+    if lines is not None:
+        return lines, False
+    lines = answer_partition(index, key)
+    with open(path, 'w', encoding='utf-8') as out:
+        out.write(digest + '\n' + ''.join(line + '\n' for line in lines))
+    return lines, True
+
+
 def stream(folder: Any, emit: Callable[[str], None], baseline: bool = False, cache_dir: Optional[Any] = None) -> RunStats:
     """Emit one serialized answer per question in question-file order, as soon as every earlier one is ready."""
     started = time.perf_counter()
@@ -95,37 +114,28 @@ def stream(folder: Any, emit: Callable[[str], None], baseline: bool = False, cac
         for q in db.questions:
             emit(serialize(answer(store, q)))
         return RunStats(len(db.questions), len(db.questions), time.perf_counter() - started, db.duplicates, db.conflicts)
+    directory = os.fspath(cache_dir) if cache_dir is not None else None
+    if directory is not None:
+        os.makedirs(directory, exist_ok=True)
     with Index(folder) as index:
         parts = index.tables['questions'].parts
+        order = sorted(p >> LEN_BITS for part in parts.values() for p in part)
         pending: Dict[int, str] = {}
         staff: Dict[str, str] = {}
         following = recomputed = 0
-        directory = os.fspath(cache_dir) if cache_dir is not None else None
-        if directory is not None:
-            os.makedirs(directory, exist_ok=True)
-        kept = set()
         for key in sorted(parts, key=lambda k: parts[k][0]):
-            lines = None
-            if directory is not None:
-                path = cache_path(directory, key)
-                kept.add(os.path.basename(path))
-                digest = partition_digest(index, key, staff)
-                lines = cached_lines(path, digest, len(parts[key]))
-            if lines is None:
-                lines = answer_partition(index, key)
-                recomputed += 1
-                if directory is not None:
-                    with open(path, 'w', encoding='utf-8') as out:
-                        out.write(digest + '\n' + ''.join(line + '\n' for line in lines))
+            lines, fresh = partition_lines(index, key, directory, staff)
+            recomputed += fresh
             for packed, line in zip(parts[key], lines):
-                pending[packed >> SHIFT] = line
-            while following in pending:
-                emit(pending.pop(following))
+                pending[packed >> LEN_BITS] = line
+            while following < len(order) and order[following] in pending:
+                emit(pending.pop(order[following]))
                 following += 1
         if directory is not None:
-            for stale in set(os.listdir(directory)) - kept:
-                if stale.endswith('.jsonl'):
-                    os.remove(os.path.join(directory, stale))
+            wanted = {cache_path(directory, key) for key in parts}
+            for name in os.listdir(directory):
+                if name.endswith('.jsonl') and os.path.join(directory, name) not in wanted:
+                    os.remove(os.path.join(directory, name))
         return RunStats(recomputed, len(parts), time.perf_counter() - started, *index.counts)
 
 
