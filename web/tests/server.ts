@@ -1,6 +1,6 @@
 import { http, HttpResponse } from 'msw';
 import { setupServer } from 'msw/node';
-import { ANSWERS, QUESTIONS, TASKS } from './fixtures';
+import { ANSWERS, QUESTIONS, ROLLOUT_QUESTIONS, ROLLOUT_TASKS, TASKS, TIMELINES, timelineAt } from './fixtures';
 
 const replies = [
   { text: 'The buses are not booked yet.', evidence: ['x79d7179279ab'], model_used: true, guard: [], blocked: null, session: { questions: ['Are the buses booked?'] } },
@@ -10,11 +10,15 @@ const replies = [
 export const chatBodies: unknown[] = [];
 
 export const handlers = [
-  http.get('http://localhost:3000/api/questions', () => HttpResponse.json(QUESTIONS)),
-  http.get('http://localhost:3000/api/tasks', () => HttpResponse.json(TASKS)),
+  http.get('http://localhost:3000/api/questions', ({ request }) => HttpResponse.json(new URL(request.url).searchParams.get('size') === '10000' ? ROLLOUT_QUESTIONS : QUESTIONS)),
+  http.get('http://localhost:3000/api/tasks', ({ request }) => HttpResponse.json(new URL(request.url).searchParams.get('size') === '10000' ? ROLLOUT_TASKS : TASKS)),
   http.post('http://localhost:3000/api/answer', async ({ request }) => {
     const body = (await request.json()) as { question: string };
-    return HttpResponse.json(ANSWERS[body.question]);
+    return HttpResponse.json(ANSWERS[body.question] ?? ANSWERS.x954aca84c401);
+  }),
+  http.post('http://localhost:3000/api/timeline', async ({ request }) => {
+    const body = (await request.json()) as { question: string };
+    return HttpResponse.json(TIMELINES[body.question] ?? timelineAt(body.question, '2026-12-14T16:12+05:30', true));
   }),
   http.post('http://localhost:3000/api/record', async ({ request }) => {
     const body = (await request.json()) as { id: string };

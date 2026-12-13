@@ -4,7 +4,7 @@ import { ArrowRight, ChevronDown, CircleCheck, CircleHelp, CircleX, Info, Triang
 import { Badge } from '@/components/ui/badge';
 import { Card, CardTitle } from '@/components/ui/card';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { PriceChart } from '@/components/price-chart';
+import { PriceSection } from '@/components/price-section';
 import { Person } from '@/components/people';
 import { RecordButton } from '@/components/record';
 import { GROUP_LABEL, LEGEND, cardsOf, chipsOf, diffRows, hasAccess, rejectedGroups, tableWord, verdictOf, type Chip, type Line, type Shown } from '@/lib/answer';
@@ -20,7 +20,7 @@ export function Chips({ chips }: { chips: Chip[] }) {
         const Icon = TONE_ICON[c.tone];
         return (
           <li key={c.key}>
-            <Badge tone={c.tone}>
+            <Badge tone={c.tone} className="px-3 py-1 text-base [&_svg]:size-4">
               <Icon aria-hidden="true" />
               {c.label}
             </Badge>
@@ -39,12 +39,12 @@ function Verdict({ answer }: { answer: Answer }) {
       role="status"
       aria-label="Verdict"
       className={cn(
-        'flex items-start gap-3 rounded-lg border-l-4 border bg-card p-4',
+        'flex items-start gap-4 rounded-xl border border-l-8 bg-card p-5 lg:p-6',
         v.tone === 'good' ? 'border-l-good' : v.tone === 'bad' ? 'border-l-bad' : 'border-l-warn',
       )}
     >
-      <Icon className={cn('mt-0.5 size-5 shrink-0', v.tone === 'good' ? 'text-good' : v.tone === 'bad' ? 'text-bad' : 'text-warn')} aria-hidden="true" />
-      <p className="m-0 text-base leading-snug">
+      <Icon className={cn('mt-1 size-8 shrink-0', v.tone === 'good' ? 'text-good' : v.tone === 'bad' ? 'text-bad' : 'text-warn')} aria-hidden="true" />
+      <p className="m-0 text-[1.65rem] font-normal leading-snug sm:text-[1.8rem]">
         <strong>{v.head}</strong> <LineView inline line={v.rest} />
       </p>
     </div>
@@ -84,17 +84,6 @@ function LineView({ line, inline }: { line: Line; inline?: boolean }) {
   );
 }
 
-function Support({ ids }: { ids: string[] | undefined }) {
-  if (!ids?.length) return null;
-  return (
-    <div className="mt-auto flex flex-wrap items-center gap-1 border-t pt-2">
-      <span className="text-xs text-muted-foreground">Records</span>
-      {ids.map((id) => <RecordButton key={id} id={id} />)}
-    </div>
-  );
-}
-
-const SUPPORT_KEY: Record<string, string> = { reserved: 'followup', responsible: 'followup', price: 'price', approvals: 'approval', next: 'next' };
 
 function ShownView({ value }: { value: Shown }) {
   if ('person' in value) return <Person id={value.person} />;
@@ -199,31 +188,39 @@ export function AnswerView({ answer, names, before, beforeLabel }: { answer: Ans
   const rejected = answer.evidence?.rejected ?? {};
   const rejectedTotal = GROUPS.reduce((n, g) => n + (rejected[g]?.length ?? 0), 0);
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       <Verdict answer={answer} />
       <div className="flex flex-col gap-2">
         <Chips chips={chipsOf(answer)} />
         <Legend />
       </div>
-      <div className="@container"><div className="grid grid-cols-1 gap-3 @xl:grid-cols-2">
+      <div className="columns-1 gap-4 lg:columns-2 2xl:columns-3">
         {cardsOf(answer).map((card) => (
-          <Card key={card.key} aria-labelledby={`card-${card.key}`} className={cn(card.key === 'price' && '@xl:col-span-2')}>
+          <Card key={card.key} aria-labelledby={`card-${card.key}`} className="mb-4 break-inside-avoid">
             <div>
-              <CardTitle id={`card-${card.key}`}>{card.title}</CardTitle>
-              <p className="m-0 mt-1 text-xs text-muted-foreground">{card.question}</p>
+              <CardTitle id={`card-${card.key}`} className="text-lg">{card.title}</CardTitle>
+              <p className="m-0 mt-1 text-sm text-muted-foreground">{card.question}</p>
             </div>
-            <div className={cn('flex flex-col gap-1 text-sm', card.muted && 'text-muted-foreground')}>
+            <div className={cn('flex flex-col gap-1.5 text-base', card.muted && 'text-muted-foreground')}>
               {card.lines.map((line, i) => <LineView key={i} line={line} />)}
             </div>
-            <Support ids={support[SUPPORT_KEY[card.key]]} />
           </Card>
         ))}
-      </div></div>
-      <PriceChart answer={answer} />
-      <Card aria-labelledby="changes-title">
-        <CardTitle id="changes-title">What changed</CardTitle>
+      </div>
+      <PriceSection answer={answer} />
+      <Section title="Evidence" count={GROUPS.reduce((n, g) => n + (support[g]?.length ?? 0), 0)}>
+        <dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-[max-content_minmax(0,1fr)]">
+          {GROUPS.filter((g) => support[g]?.length).map((g) => (
+            <div key={g} className="contents">
+              <dt className="font-medium">{GROUP_LABEL[g]}</dt>
+              <dd className="m-0 mb-2 flex flex-wrap gap-1 sm:mb-0">{support[g].map((id) => <RecordButton key={id} id={id} />)}</dd>
+            </div>
+          ))}
+        </dl>
+      </Section>
+      <Section title="All changes since the earlier stop">
         <ChangeDiff now={answer} before={before} names={names} beforeLabel={beforeLabel} />
-      </Card>
+      </Section>
       <Section title="Rejected records" count={rejectedTotal}>
         <div className="flex flex-col gap-3">
           {rejectedTotal === 0 ? <p className="m-0 text-sm text-muted-foreground">Nothing was turned down.</p> : null}
@@ -261,7 +258,7 @@ export function AnswerView({ answer, names, before, beforeLabel }: { answer: Ans
           ))}
         </div>
       </Section>
-      <Section title="Drafts" defaultOpen badge={<Badge tone="warn">Simulation, never sent</Badge>}>
+      <Section title="Drafts" badge={<Badge tone="warn">Simulation, never sent</Badge>}>
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-1 gap-3 xl:grid-cols-2">
             <DraftCard title="Internal reminder" draft={answer.drafts?.reminder ?? null} />

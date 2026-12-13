@@ -8,7 +8,19 @@ export type Question = {
   task_title?: string | null;
   asker_name?: string | null;
 };
-export type TaskSummary = { id: string; org: string; title: string | null; owner_name: string | null; due: string | null; questions: number };
+export type Outcome = { reserved: boolean; state: string | null; action: string | null };
+export type TaskSummary = {
+  id: string;
+  org: string;
+  title: string | null;
+  owner_name: string | null;
+  due: string | null;
+  questions: number;
+  lot?: string | null;
+  desk?: string | null;
+  city?: string | null;
+  outcome?: Outcome;
+};
 export type Rejected = { id: string; table: string; reason: string; summary?: string | null };
 export type Claim = {
   id: string;
@@ -52,3 +64,25 @@ export type ChatReply = {
   session: Record<string, unknown>;
 };
 export type RecordReply = { ok?: boolean; visible: boolean; table?: string; record?: Record<string, unknown>; refused?: string };
+
+export const LANES = ['supplier', 'approvals', 'followup', 'reminders'] as const;
+export type Lane = (typeof LANES)[number];
+export type TimelineRecord = {
+  id: string;
+  table: string;
+  lane: Lane;
+  at: string;
+  kind: string;
+  summary: string;
+  visible: boolean;
+  why: 'future' | 'not in force' | 'access' | null;
+};
+export type TimelineStop = { id: string; at: string; viewer: string; name: string | null; allowed: boolean };
+export type Timeline = {
+  ok: boolean;
+  task: string;
+  at: string;
+  count: number;
+  records: TimelineRecord[];
+  markers: { promise_due: string | null; cutoff: string | null; stops: TimelineStop[] };
+};

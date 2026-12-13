@@ -1,23 +1,28 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ListTree, LogOut, MessageSquare, PanelsTopLeft } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnswerView, NoAccess } from '@/components/answer-view';
+import { ChangedStrip } from '@/components/changed-strip';
+import { ChatPanel } from '@/components/chat-panel';
+import { Header } from '@/components/header';
 import { PeopleProvider, Person } from '@/components/people';
-import { ChatPane } from '@/components/chat-pane';
 import { RecordProvider } from '@/components/record';
-import { Rail } from '@/components/rail';
-import { ThemeToggle } from '@/components/theme-toggle';
-import { Button } from '@/components/ui/button';
+import { TaskPalette } from '@/components/task-palette';
+import { TaskStrip } from '@/components/task-strip';
+import { Timeline } from '@/components/timeline';
+import { useReducedMotion } from '@/components/use-motion';
 import { Skeleton } from '@/components/ui/skeleton';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { diffRows, hasAccess, namesFrom, priorStop } from '@/lib/answer';
+import { hasAccess, namesFrom, priorStop } from '@/lib/answer';
 import { getJson, postJson } from '@/lib/client';
 import { istStamp } from '@/lib/format';
-import type { Answer, Question, TaskSummary } from '@/lib/types';
+import { headlineChanges } from '@/lib/story';
+import { ms } from '@/lib/timeline';
+import type { Answer, Question, TaskSummary, Timeline as TimelineData, TimelineRecord, TimelineStop } from '@/lib/types';
 
 const DEFAULT_TASK = 'x79d7179279ab';
-const PANE = 'min-h-0 flex-col data-[state=active]:flex data-[state=inactive]:hidden lg:data-[state=inactive]:flex!';
+const PLAY_MS = 3500;
+
+const typing = (el: EventTarget | null): boolean => el instanceof HTMLElement && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
 
 export default function Dashboard() {
   const [size, setSize] = useState('1000');
@@ -27,9 +32,13 @@ export default function Dashboard() {
   const [task, setTask] = useState('');
   const [qid, setQid] = useState('');
   const [answers, setAnswers] = useState<Map<string, Answer>>(new Map());
+  const [timelines, setTimelines] = useState<Map<string, TimelineData>>(new Map());
   const [failures, setFailures] = useState<Map<string, string>>(new Map());
-  const [tab, setTab] = useState('rail');
+  const [playing, setPlaying] = useState(false);
+  const [chatOpen, setChatOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const asked = useRef(new Set<string>());
+  const reduced = useReducedMotion();
 
   useEffect(() => {
     const abort = new AbortController();
@@ -38,7 +47,9 @@ export default function Dashboard() {
     setListError('');
     setTask('');
     setQid('');
+    setPlaying(false);
     setAnswers(new Map());
+    setTimelines(new Map());
     setFailures(new Map());
     asked.current.clear();
     getJson<TaskSummary[]>(`/api/tasks?size=${size}`, abort.signal)
@@ -67,133 +78,166 @@ export default function Dashboard() {
       }
       list = [...byTask.values()];
     }
-    return [...list].sort((a, b) => (a.title ?? '').localeCompare(b.title ?? '') || a.org.localeCompare(b.org) || a.id.localeCompare(b.id));
+    return [...list].sort(
+      (a, b) => (a.city ?? '').localeCompare(b.city ?? '') || (a.lot ?? '').localeCompare(b.lot ?? '') || a.org.localeCompare(b.org) || a.id.localeCompare(b.id),
+    );
   }, [questions, summaries]);
 
-  const stops = useMemo(
-    () => (questions ?? []).filter((q) => q.task === task).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)),
+  const stopRows = useMemo(
+    () => (questions ?? []).filter((q) => q.task === task).sort((a, b) => ms(a.at) - ms(b.at)),
     [questions, task],
   );
 
   useEffect(() => {
-    setQid(stops[0]?.id ?? '');
-  }, [stops]);
+    setQid(stopRows[0]?.id ?? '');
+    setPlaying(false);
+  }, [stopRows]);
 
   useEffect(() => {
-    for (const s of stops) {
+    for (const s of stopRows) {
       if (asked.current.has(s.id)) continue;
       asked.current.add(s.id);
       postJson<Answer>('/api/answer', { size, question: s.id })
         .then((a) => setAnswers((m) => new Map(m).set(s.id, a)))
         .catch((e: Error) => setFailures((m) => new Map(m).set(s.id, e.message)));
+      postJson<TimelineData>('/api/timeline', { size, question: s.id })
+        .then((t) => setTimelines((m) => new Map(m).set(s.id, t)))
+        .catch(() => undefined);
     }
-  }, [stops, size]);
+  }, [stopRows, size]);
 
   const names = useMemo(() => namesFrom(answers.values(), questions ?? []), [answers, questions]);
-  const question = stops.find((s) => s.id === qid);
+  const question = stopRows.find((s) => s.id === qid);
   const answer = answers.get(qid) ?? null;
-  const prior = priorStop(stops, answers, qid);
+  const prior = priorStop(stopRows, answers, qid);
   const before = prior ? answers.get(prior.id) ?? null : null;
-
-  const { changed, denied } = useMemo(() => {
-    const changed = new Map<string, boolean>();
-    const denied = new Set<string>();
-    for (const s of stops) {
-      const now = answers.get(s.id);
-      if (!now) continue;
-      if (!hasAccess(now)) denied.add(s.id);
-      const was = priorStop(stops, answers, s.id);
-      const old = was ? answers.get(was.id) : undefined;
-      changed.set(s.id, !!old && hasAccess(old) && hasAccess(now) && diffRows(old, now, names).length > 0);
-    }
-    return { changed, denied };
-  }, [stops, answers, names]);
-
-  function pickStop(id: string) {
-    setQid(id);
-    setTab((t) => (t === 'rail' ? 'answer' : t));
-  }
-
   const failure = failures.get(qid);
 
-  return (
-    <div className="flex h-dvh min-w-0 flex-col">
-      <header className="flex h-14 shrink-0 items-center justify-between gap-2 border-b bg-card px-4">
-        <h1 className="m-0 flex items-center gap-2 text-base font-semibold">
-          <PanelsTopLeft className="size-5 text-primary" aria-hidden="true" />
-          Renewal view
-        </h1>
-        <div className="flex items-center gap-1">
-          <ThemeToggle />
-          <form method="post" action="/api/logout">
-            <Button type="submit" variant="outline" size="sm">
-              <LogOut aria-hidden="true" />
-              Log out
-            </Button>
-          </form>
-        </div>
-      </header>
+  const stops = useMemo<TimelineStop[]>(
+    () => stopRows.map((s) => ({ id: s.id, at: s.at, viewer: s.viewer, name: names.get(s.viewer) ?? s.asker_name ?? null, allowed: !answers.has(s.id) || hasAccess(answers.get(s.id)) })),
+    [stopRows, names, answers],
+  );
+  const timeline = timelines.get(qid) ?? stopRows.map((s) => timelines.get(s.id)).find((t) => t !== undefined);
+  const viewed = useMemo(() => {
+    const t = timelines.get(qid);
+    return t ? new Map<string, TimelineRecord>(t.records.map((r) => [r.id, r])) : undefined;
+  }, [timelines, qid]);
+  const fresh = useMemo(() => {
+    const t = timelines.get(qid);
+    const p = prior ? timelines.get(prior.id) : undefined;
+    if (!t || !p) return new Set<string>();
+    const was = new Set(p.records.filter((r) => r.visible).map((r) => r.id));
+    return new Set(t.records.filter((r) => r.visible && !was.has(r.id)).map((r) => r.id));
+  }, [timelines, qid, prior]);
+  const changes = useMemo(() => (answer && hasAccess(answer) ? headlineChanges(before, answer, names) : []), [answer, before, names]);
+  const stop = stops.find((s) => s.id === qid);
+  const previous = prior ? stops.find((s) => s.id === prior.id) : undefined;
 
+  const move = useCallback(
+    (by: -1 | 1) =>
+      setQid((current) => {
+        const at = stopRows.findIndex((s) => s.id === current);
+        return stopRows[Math.min(Math.max(at + by, 0), stopRows.length - 1)]?.id ?? current;
+      }),
+    [stopRows],
+  );
+
+  const step = (by: -1 | 1) => {
+    setPlaying(false);
+    move(by);
+  };
+
+  useEffect(() => {
+    if (!playing) return;
+    const timer = setInterval(() => move(1), PLAY_MS);
+    return () => clearInterval(timer);
+  }, [playing, move]);
+
+  useEffect(() => {
+    if (playing && stopRows.length && qid === stopRows[stopRows.length - 1].id) setPlaying(false);
+  }, [playing, qid, stopRows]);
+
+  const togglePlay = () => {
+    if (playing) return setPlaying(false);
+    if (stopRows.length && qid === stopRows[stopRows.length - 1].id) setQid(stopRows[0].id);
+    setPlaying(true);
+  };
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setPaletteOpen((o) => !o);
+      } else if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !typing(e.target) && !document.querySelector('[role="dialog"]')) {
+        e.preventDefault();
+        setPlaying(false);
+        move(e.key === 'ArrowLeft' ? -1 : 1);
+      } else if (e.key === 'Escape') {
+        setChatOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [move]);
+
+  const chosen = tasks?.find((t) => t.id === task);
+
+  return (
+    <div className="min-h-dvh bg-background">
+      <Header size={size} onSize={setSize} onSearch={() => setPaletteOpen(true)} chatOpen={chatOpen} onAsk={() => setChatOpen((o) => !o)} />
       <RecordProvider size={size} question={qid}>
         <PeopleProvider names={names}>
-        <Tabs value={tab} onValueChange={setTab} className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <TabsList className="m-2 shrink-0 lg:hidden" aria-label="Panes">
-            <TabsTrigger value="rail"><ListTree aria-hidden="true" />Tasks</TabsTrigger>
-            <TabsTrigger value="answer"><PanelsTopLeft aria-hidden="true" />Answer</TabsTrigger>
-            <TabsTrigger value="chat"><MessageSquare aria-hidden="true" />Chat</TabsTrigger>
-          </TabsList>
-          <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 grid-rows-[minmax(0,1fr)] lg:grid-cols-[18rem_minmax(0,1fr)_24rem]">
-            <TabsContent value="rail" forceMount className={`${PANE} border-r bg-card/50`}>
-              <Rail
-                size={size}
-                onSize={setSize}
-                tasks={tasks}
-                task={task}
-                onTask={setTask}
+          <main className="mx-auto flex w-full min-w-0 max-w-[1800px] flex-col gap-5 px-3 py-5 sm:px-6 lg:px-8">
+            <TaskStrip task={chosen} count={tasks?.length ?? 0} onPick={() => setPaletteOpen(true)} />
+            {stops.length ? (
+              <Timeline
+                records={timeline?.records ?? []}
+                viewed={viewed}
+                fresh={fresh}
                 stops={stops}
-                qid={qid}
-                onStop={pickStop}
-                changed={changed}
-                denied={denied}
+                selected={qid}
+                promise={timeline?.markers.promise_due ?? chosen?.due ?? null}
+                cutoff={timeline?.markers.cutoff ?? null}
                 names={names}
-                error={listError}
+                count={timeline?.count ?? 0}
+                playing={playing}
+                onSelect={(id) => {
+                  setPlaying(false);
+                  setQid(id);
+                }}
+                onStep={step}
+                onPlay={togglePlay}
               />
-            </TabsContent>
+            ) : (
+              <Skeleton className="h-72 w-full" />
+            )}
+            <ChangedStrip stop={stop} previous={previous} changes={changes} noAccess={!!answer && !hasAccess(answer)} animate={!reduced && playing} />
 
-            <TabsContent value="answer" forceMount className={`${PANE} overflow-y-auto`} aria-busy={!answer && !failure}>
-              <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 p-4">
-                {question ? (
-                  <div className="flex flex-col gap-1">
-                    <h2 className="m-0 text-lg font-semibold leading-snug">{question.text}</h2>
-                    <p className="m-0 text-sm text-muted-foreground">
-                      Asked by <span className="text-foreground"><Person id={question.viewer} /></span> at {istStamp(question.at)}
-                    </p>
-                  </div>
-                ) : (
-                  <Skeleton className="h-12 w-full" />
-                )}
-                {failure ? <p role="alert" className="m-0 text-sm text-bad">Could not load the answer: {failure}</p> : null}
-                {question && !answer && !failure ? <AnswerSkeleton /> : null}
-                {answer && question ? (
-                  hasAccess(answer) ? (
-                    <AnswerView answer={answer} names={names} before={before} beforeLabel={prior ? istStamp(prior.at) : ''} />
-                  ) : (
-                    <NoAccess />
-                  )
-                ) : null}
-                {!question && listError ? <NoAccess /> : null}
-              </div>
-            </TabsContent>
-
-            <TabsContent value="chat" forceMount className={`${PANE} border-l bg-card/50`}>
+            <section aria-busy={!answer && !failure} className="flex min-w-0 flex-col gap-5">
               {question ? (
-                <ChatPane key={`${size}:${task}`} size={size} question={question} names={names} />
+                <div className="flex flex-col gap-1">
+                  <h2 className="m-0 text-xl font-semibold leading-snug">{question.text}</h2>
+                  <p className="m-0 text-base text-muted-foreground">
+                    Asked by <span className="text-foreground"><Person id={question.viewer} /></span> at {istStamp(question.at)}
+                  </p>
+                </div>
               ) : (
-                <div className="p-4"><Skeleton className="h-24 w-full" /></div>
+                <Skeleton className="h-12 w-full" />
               )}
-            </TabsContent>
-          </div>
-        </Tabs>
+              {failure ? <p role="alert" className="m-0 text-bad">Could not load the answer: {failure}</p> : null}
+              {question && !answer && !failure ? <AnswerSkeleton /> : null}
+              {answer && question ? (
+                hasAccess(answer) ? (
+                  <AnswerView answer={answer} names={names} before={before} beforeLabel={prior ? istStamp(prior.at) : ''} />
+                ) : (
+                  <NoAccess />
+                )
+              ) : null}
+              {!question && listError ? <NoAccess /> : null}
+            </section>
+          </main>
+          {question ? <ChatPanel open={chatOpen} onClose={() => setChatOpen(false)} size={size} task={task} question={question} names={names} reduced={reduced} /> : null}
+          <TaskPalette open={paletteOpen} onOpenChange={setPaletteOpen} tasks={tasks ?? []} onPick={setTask} />
         </PeopleProvider>
       </RecordProvider>
     </div>
@@ -203,9 +247,8 @@ export default function Dashboard() {
 function AnswerSkeleton() {
   return (
     <div className="flex flex-col gap-3" role="status" aria-label="Loading the answer">
-      <Skeleton className="h-6 w-2/3" />
-      {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-24 w-full" />)}
+      <Skeleton className="h-20 w-full" />
+      <Skeleton className="h-40 w-full" />
     </div>
   );
 }
-

@@ -11,6 +11,10 @@ import type { RecordReply } from '@/lib/types';
 
 const OpenRecord = createContext<(id: string) => void>(() => {});
 
+export function useOpenRecord(): (id: string) => void {
+  return useContext(OpenRecord);
+}
+
 export function RecordButton({ id, className }: { id: string; className?: string }) {
   const open = useContext(OpenRecord);
   return (
