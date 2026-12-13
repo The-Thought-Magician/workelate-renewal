@@ -51,7 +51,7 @@ Deploy from the repo root.
 | `GET /health` | Public | Returns `{"ok": true}`. |
 | `GET /questions?size=1000` or `10000` | Public | Returns every question of that size as `{id, org, viewer, task, at, text, task_title, asker_name}` in file order; the title and the asker's staff name are null when unknown. It makes no model call. |
 | `GET /tasks?size=1000` or `10000` | Public | Returns one `{id, org, title, owner_name, due, questions}` per task that has questions. It makes no model call. |
-| `POST /answer` | Public | Returns the five groups, drafts, evidence and `people` (staff ID to name for the staff the answer names). Takes `question` (an id) or `org`, `viewer`, `task`, `at`. It makes no model call. |
+| `POST /answer` | Public | Returns the five groups, drafts, evidence and `people` (staff ID to name for the staff the answer names) and `approval_detail` (policy limits, quote revision, and each sign-off's signer and decision). Takes `question` (an id) or `org`, `viewer`, `task`, `at`. It makes no model call. |
 | `POST /chat` | Needs header `X-Renewal-Key` | Explains the answer in words with the model, then checks the text. Takes `question` or `org`, `viewer`, `task`, `at`, plus `message`. |
 | `POST /record` | Needs header `X-Renewal-Key` | Returns one record the question's viewer can see at the question's clock (or the name of a staff member the answer names), as `{ok, visible, table, record}`, or `{visible: false}`. Takes `size`, `question` and `id`. It makes no model call. |
 | `POST /event` | Off | Always returns 403 when hosted. |

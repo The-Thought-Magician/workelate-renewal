@@ -96,6 +96,15 @@ class Hosted(unittest.TestCase):
         plain = {g: [{k: v for k, v in r.items() if k != 'summary'} for r in items] for g, items in body['evidence']['rejected'].items()}
         self.assertEqual(plain, graded['evidence']['rejected'] if 'evidence' in graded else plain)
 
+    def test_answer_gives_the_approval_detail(self) -> None:
+        _, body, _ = call('/answer', 'POST', {'size': '1000', 'question': QUESTION})
+        detail = body['approval_detail']
+        self.assertEqual((detail['max_bps'], detail['year_one_limit']), (600, 5800000))
+        self.assertEqual(detail['quote_revision'], 2)
+        self.assertEqual(detail['vp']['name'], 'Vikram Shah')
+        self.assertTrue(detail['vp']['decision'] and detail['finance']['name'])
+        self.assertIsNone(call('/answer', 'POST', {'size': '1000', 'question': 'x1c2d4486a21a'})[1]['approval_detail'])
+
     def test_questions_list_and_chat_by_question(self) -> None:
         with mock.patch.dict(os.environ, {'RENEWAL_CHAT_KEY': KEY}):
             status, rows, _ = call('/questions', QUERY_STRING='size=1000')

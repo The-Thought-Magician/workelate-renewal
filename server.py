@@ -185,8 +185,9 @@ class App:
         else:
             ctx = ctx_of(state, body)
         if not ctx.allowed:
-            return dict({g: None for g in GROUPS}, q=qid, drafts=None, evidence=None, people={})
-        return dict(ctx.groups(), q=qid, drafts=ctx.drafts(), evidence=with_summaries(ctx, ctx.evidence()), people=people_of(ctx))
+            return dict({g: None for g in GROUPS}, q=qid, drafts=None, evidence=None, people={}, approval_detail=None)
+        return dict(ctx.groups(), q=qid, drafts=ctx.drafts(), evidence=with_summaries(ctx, ctx.evidence()), people=people_of(ctx),
+                                         approval_detail=approval_detail(ctx))
 
     def chat(self, body: Body) -> Body:
         state = self.state(body.get('size'))
@@ -288,6 +289,29 @@ def with_summaries(ctx: tools.Ctx, evidence: Dict[str, Any]) -> Dict[str, Any]:
     rejected = {g: [dict(r, summary=summary_of(ctx, r['table'], rows[(r['table'], r['id'])]) if (r['table'], r['id']) in rows else None)
                     for r in items] for g, items in evidence['rejected'].items()}
     return dict(evidence, rejected=rejected)
+
+
+def approval_detail(ctx: tools.Ctx) -> Optional[Dict[str, Any]]:
+    """Policy limits, the quote revision and each sign-off's signer and decision, read through the View."""
+    from renewal.view import seen
+    out = ctx.explained()
+    approval, price = out['approval'], out['price']
+    if not approval:
+        return None
+    view = ctx.live_view()
+
+    def one(table: str, record_id: Any) -> Optional[Dict[str, Any]]:
+        return next((r for r in seen(view, table) if r['id'] == record_id), None) if record_id else None
+
+    policy = one('policy', approval.get('policy'))
+    quote = one('documents', price['quote']) if price else None
+    signed = {}
+    for key in ('vp', 'finance'):
+        vote = one('signoffs', approval.get(key))
+        who = view.store.staff(ctx.org, vote['by']) if vote else None
+        signed[key] = {'by': vote['by'], 'name': who['name'] if who else None, 'decision': vote['decision']} if vote else None
+    return {'max_bps': policy['max_bps'] if policy else None, 'year_one_limit': policy['year_one_limit'] if policy else None,
+            'quote_revision': quote.get('revision') if quote else None, 'vp': signed['vp'], 'finance': signed['finance']}
 
 
 def people_of(ctx: tools.Ctx) -> Dict[str, str]:
