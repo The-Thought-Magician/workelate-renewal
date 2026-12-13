@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/index.py": {
+      "includeFiles": "{renewal/**,server.py,challenge/data/1000/renewal/*.jsonl,challenge/data/10000/renewal/*.jsonl}",
+      "excludeFiles": "{**/checks.jsonl,tests/**,docs/**,out/**,scratch/**,.claude/**,.env}"
+    }
+  },
+  "rewrites": [{ "source": "/(.*)", "destination": "/api/index" }]
+}
