@@ -124,6 +124,25 @@ class GuardTests(unittest.TestCase):
         self.assertTrue(guard.guard('Current charge is 52.8 lakh.', self.RESULTS)[1])
         self.assertFalse(guard.guard('Current charge is 50 lakh.', self.RESULTS)[1])
 
+    def test_claim_figures_in_the_results_are_allowed(self) -> None:
+        claims = [{'percent': 8.0, 'computed_percent': 10.0}]
+        results = dict(self.RESULTS, price={'ok': True, 'price': self.RESULTS['price']['price'], 'claims': claims})
+        text = 'The supplier says 8%, the real rise is 10%, INR 58,08,000 or INR 5,808,000.'
+        self.assertEqual(guard.guard(text, results)[:2], (text, True))
+        self.assertFalse(guard.guard('The supplier says 9%.', results)[1])
+
+    def test_figures_from_the_users_message_are_allowed_but_others_are_not(self) -> None:
+        text = 'The supplier says 8%, but the quote shows 10%.'
+        self.assertFalse(guard.guard(text, self.RESULTS)[1])
+        self.assertEqual(guard.guard(text, self.RESULTS, 'The price went up 8%?')[:2], (text, True))
+        self.assertFalse(guard.guard('It is 9%.', self.RESULTS, 'The price went up 8%?')[1])
+
+    def test_template_uses_indian_grouping_and_demo_times(self) -> None:
+        text = guard.template(self.RESULTS)
+        self.assertIn('current annual charge INR 52,80,000 (original INR 48,00,000)', text)
+        self.assertIn('cut-off 14 Dec 17:00 IST', text)
+        self.assertIn('annual INR 58,08,000', text)
+
     def test_empty_text_falls_back(self) -> None:
         self.assertFalse(guard.guard('  ', self.RESULTS)[1])
 
@@ -327,6 +346,24 @@ class ServerTests(Scratch):
         _, second = self.post('/chat', self.chat_body(session=out['session'], message='And now?'))
         self.assertEqual(second['session']['questions'], ['What changed?', 'And now?'])
         self.assertEqual(len(second['session']['clocks']), 2)
+
+    def test_chat_by_question_id_and_the_users_own_figure(self) -> None:
+        self.reply = 'The supplier says 8%, the quote shows 10%: INR 58,08,000 or INR 5,808,000.'
+        message = 'The supplier says the price went up 8%. Is that the full increase?'
+        _, out = self.post('/chat', {'size': '1000', 'question': QUESTION, 'message': message})
+        self.assertEqual((out['text'], out['guard'], out['model_used']), (self.reply, [], True))
+        self.assertEqual(self.post('/chat', {'size': '1000', 'question': 'missing', 'message': message})[0], 400)
+
+    def test_questions_list_is_public_and_in_file_order(self) -> None:
+        status, rows = server.dispatch(self.app, 'GET', '/questions?size=1000', b'', 'a')
+        self.assertEqual(status, 200)
+        with open(PILOT / 'questions.jsonl', encoding='utf-8') as lines:
+            ids = [json.loads(line)['id'] for line in lines]
+        self.assertEqual([r['id'] for r in rows], ids)
+        self.assertEqual(set(rows[0]), {'id', 'org', 'viewer', 'task', 'at', 'text'})
+        self.assertIs(server.dispatch(self.app, 'GET', '/questions?size=1000', b'', 'a')[1], rows)
+        self.assertEqual(server.dispatch(self.app, 'GET', '/questions?size=7', b'', 'a')[0], 400)
+        self.assertEqual(server.dispatch(self.app, 'GET', '/questions', b'', 'a')[0], 400)
 
     def test_chat_bad_text_becomes_the_template(self) -> None:
         self.reply = 'Pay INR 99,99,999 to x123456789abc now.'

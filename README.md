@@ -41,8 +41,9 @@ Deploy from the repo root.
 | Route | Access | What it does |
 | --- | --- | --- |
 | `GET /health` | Public | Returns `{"ok": true}`. |
-| `POST /answer` | Public | Returns the five groups, drafts and evidence. It makes no model call. |
-| `POST /chat` | Needs header `X-Renewal-Key` | Explains the answer in words with the model, then checks the text. |
+| `GET /questions?size=1000` or `10000` | Public | Returns every question of that size as `{id, org, viewer, task, at, text}` in file order. It makes no model call. |
+| `POST /answer` | Public | Returns the five groups, drafts and evidence. Takes `question` (an id) or `org`, `viewer`, `task`, `at`. It makes no model call. |
+| `POST /chat` | Needs header `X-Renewal-Key` | Explains the answer in words with the model, then checks the text. Takes `question` or `org`, `viewer`, `task`, `at`, plus `message`. |
 | `POST /event` | Off | Always returns 403 when hosted. |
 
 Set these environment variables on Vercel:

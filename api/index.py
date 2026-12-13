@@ -34,6 +34,11 @@ def client_ip(environ: Dict[str, Any]) -> str:
     return forwarded or environ.get('REMOTE_ADDR', '')
 
 
+def path_of(environ: Dict[str, Any]) -> str:
+    query = environ.get('QUERY_STRING', '')
+    return environ.get('PATH_INFO', '/') + ('?' + query if query else '')
+
+
 def read_body(environ: Dict[str, Any], method: str) -> Tuple[int, bytes]:
     """(0, body) or (error status, empty); the body is capped at server.MAX_BODY."""
     raw = environ.get('CONTENT_LENGTH', '').strip()
@@ -54,7 +59,7 @@ def app(environ: Dict[str, Any], start_response: Callable[..., Any]) -> Iterable
     if refused:
         status, payload = refused, {'error': server.REASONS[refused].lower()}
     else:
-        status, payload = server.dispatch(get_app(), method, environ.get('PATH_INFO', '/'), body, client_ip(environ),
+        status, payload = server.dispatch(get_app(), method, path_of(environ), body, client_ip(environ),
                                           chat_key=environ.get('HTTP_X_RENEWAL_KEY'))
     data = json.dumps(payload, ensure_ascii=False).encode('utf-8')
     start_response('%d %s' % (status, server.REASONS.get(status, 'Error')),
