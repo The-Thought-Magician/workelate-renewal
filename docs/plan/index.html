@@ -105,14 +105,14 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <main>
 <header>
 <h1>Renewal agent plan</h1>
-<p class="sub">workelate-renewal &middot; built &middot; two items wait on the owner &middot; updated 13 Dec 2026</p>
+<p class="sub">workelate-renewal &middot; built &middot; two items still open &middot; updated 13 Dec 2026</p>
 </header>
 
 <div class="card">
-<p><b>Code computes all 5 graded groups from one as-of View; Gemini only writes the plain-words explanation.</b></p>
+<p><b>Code computes all 5 graded groups from one as-of View.</b> Gemini only writes the explanation in plain words.</p>
 <div class="status">
 <div><span class="chip" style="--c:var(--good)">Done</span><span>Engine, index, tests, tools, fact lines, guard, drafts, live overlay, hosted API and private view. Checker 20/20 at both sizes.</span></div>
-<div><span class="chip" style="--c:var(--old)">Waits</span><span>Owner: the Gemini batch comparison run, and CI.</span></div>
+<div><span class="chip" style="--c:var(--old)">Waits</span><span>I still need to run the Gemini batch comparison and set up CI.</span></div>
 </div>
 <table class="runs">
 <thead><tr><th>Company</th><th>Renewals</th><th>Questions</th><th>Documents</th><th>Emails</th><th>Chats</th></tr></thead>
@@ -120,7 +120,7 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <tr><th scope="row">Pilot, 1,000 people</th><td class="n" data-l="Renewals">20</td><td class="n" data-l="Questions">121</td><td class="n" data-l="Documents">305</td><td class="n" data-l="Emails">333</td><td class="n" data-l="Chats">165</td></tr>
 <tr><th scope="row">Rollout, 10,000 people</th><td class="n" data-l="Renewals">200</td><td class="n" data-l="Questions">1,201</td><td class="n" data-l="Documents">3,075</td><td class="n" data-l="Emails">3,288</td><td class="n" data-l="Chats">1,650</td></tr>
 </tbody></table>
-<p class="muted">Counts from the data guide, checked against the files.</p>
+<p class="muted">These counts come from the data guide. I checked them against the files.</p>
 </div>
 
 <div class="tabs" role="tablist" id="tabs">
@@ -151,13 +151,13 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <span class="ok">Rewrite tests<small>answers unchanged</small></span>
 </div></div>
 <details><summary><span>Details</span></summary><ul>
-<li>The checker hashes each answer group as a whole; one wrong field fails that group.</li>
-<li>Each company size is worth 20 of the 40 answer points, every group on every question weighted equally.</li>
-<li>Judges run a changed case, so rules come from the guide's wording, not this data's patterns.</li>
-<li>Speed is measured as total seconds, peak memory and time to answer again after one record changes.</li>
-<li>Nothing is ever sent: reminders and supplier drafts are code templates with a leak check.</li>
-<li>Measured: 10,000 people in 0.27 s and 16.4 MiB peak, against 4.22 s and 45.1 MiB for an unindexed scan.</li>
-<li>After one update: 0.11 s cold, 0.0010 s warm.</li>
+<li>The checker hashes each answer group as a whole. One wrong field fails that group.</li>
+<li>Each company size is worth 20 of the 40 answer points. Every group on every question weighs the same.</li>
+<li>Judges run a changed case. So I wrote the rules from the guide's wording and not from this data's patterns.</li>
+<li>Speed is measured as total seconds, peak memory and the time to answer again after one record changes.</li>
+<li>Nothing is ever sent. Reminders and supplier drafts are code templates with a leak check.</li>
+<li>I measured 10,000 people in 0.27 s and 16.4 MiB peak. An unindexed scan takes 4.22 s and 45.1 MiB.</li>
+<li>After one update the answer takes 0.11 s cold and 0.0010 s warm.</li>
 </ul></details>
 </section>
 
@@ -183,17 +183,17 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <span class="hot">Answer guard<small>or fact lines</small></span>
 </div></div>
 <details><summary><span>Details</span></summary><ul>
-<li>The engine is Python standard library only; the judges run one command on a fresh folder.</li>
-<li>The folder is read through one byte-offset index, one partition at a time, with a per-partition disk cache for cold re-runs; --baseline is the unindexed scan with byte-identical output.</li>
-<li>live.py applies one event to an overlay folder, never to the input, and re-answers only that partition; events are deduplicated by (org, id).</li>
-<li>Evidence per group: support, rejected records with reasons, and price claims (percentages people wrote, against the real rate).</li>
-<li>Our code calls the 8 read-only tools for the viewer and clock; Gemini 3.1 Flash-Lite only writes the explanation.</li>
-<li>Fact lines are labelled: reserved first, names with IDs, approvals with limits and decisions, claims with reasons.</li>
-<li>The guard needs every figure, record ID and person name in a sentence labelled like its fact, and yes/no facts to agree; a failing reply is replaced by the fact lines and returned as blocked.</li>
+<li>The engine uses the Python standard library only. The judges run one command on a fresh folder.</li>
+<li>The folder is read through one byte-offset index, one partition at a time, with a per-partition disk cache for cold re-runs. The --baseline flag runs the unindexed scan with byte-identical output.</li>
+<li>live.py applies one event to an overlay folder and never to the input. It re-answers only that partition, and events are deduplicated by (org, id).</li>
+<li>Each group carries its evidence: the supporting records, the rejected records with reasons, and the price claims (the percentages people wrote, set against the real rate).</li>
+<li>My code calls the 8 read-only tools for the viewer and clock. Gemini 3.1 Flash-Lite only writes the explanation.</li>
+<li>Fact lines are labelled. They give reserved first, then names with IDs, approvals with limits and decisions, and claims with reasons.</li>
+<li>The guard needs every figure, record ID and person name in a sentence to be labelled like its fact, and yes/no facts to agree. A failing reply is replaced by the fact lines and returned as blocked.</li>
 <li>Explanations are cached, so a replay costs no call. Every call is logged with its cost, under a $0.50 daily cap.</li>
-<li>Hosted API: public /health, /questions, /tasks and /answer; /chat and /record need the X-Renewal-Key header; /event is off. Rate limit, 64 KB body cap and a $0.50 daily cap per instance.</li>
-<li>The view is a separate Vercel project: Next.js 16, shadcn/ui, Tailwind v4, Radix, assistant-ui chat, a Recharts price chart and a record side sheet, with a password gate (cookie, proxy.ts) and server-side calls only.</li>
-<li>Three panes, tabs on a phone, system theme with a toggle.</li>
+<li>The hosted API has public /health, /questions, /tasks and /answer routes. The /chat, /record and /timeline routes need the X-Renewal-Key header, and /event is off. It has a rate limit, a 64 KB body cap and a $0.50 daily cap per instance.</li>
+<li>The view is a separate Vercel project. It uses Next.js 16, shadcn/ui, Tailwind v4, Radix, assistant-ui chat, a Recharts price chart and a record side sheet. It has a password gate (cookie, proxy.ts) and makes server-side calls only.</li>
+<li>It has three panes, tabs on a phone, and the system theme with a toggle.</li>
 </ul></details>
 </section>
 
@@ -226,13 +226,13 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <span class="ok">Drop unseen IDs<small>revoked stays out</small></span>
 </div></div>
 <details><summary><span>Details</span></summary><ul>
-<li>Head-to-head (arXiv 2603.04814): Mem0 49.0 vs 82.4 on LongMemEval, 57.7 vs 92.9 on LoCoMo.</li>
-<li>MemoryAgentBench: memory agents 20 to 28 overall (MemGPT 28.3), long-context models about 42 to 50.</li>
-<li>Selective forgetting is weak everywhere: Zep 5.0, Mem0 10.0 on that benchmark.</li>
+<li>In the head-to-head study (arXiv 2603.04814), Mem0 scores 49.0 against 82.4 on LongMemEval and 57.7 against 92.9 on LoCoMo.</li>
+<li>On MemoryAgentBench, memory agents score 20 to 28 overall (MemGPT 28.3) and long-context models score about 42 to 50.</li>
+<li>Selective forgetting is weak everywhere. On that benchmark Zep scores 5.0 and Mem0 scores 10.0.</li>
 <li>Most frameworks put a model in the write path, so the same input can store different facts.</li>
-<li>Revocations stay as timed events; filtering at read time keeps answers right for earlier clocks.</li>
+<li>Revocations stay as timed events. Filtering at read time keeps answers right for earlier clocks.</li>
 <li>Vendor scores above 90% use different judges and harnesses and are not comparable.</li>
-<li>No benchmark tests recorded-vs-effective time with access revocation; we build that test set.</li>
+<li>No benchmark tests recorded time against effective time with access revocation, so I built that test set.</li>
 </ul></details>
 </section>
 
@@ -261,7 +261,7 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <details class="grp"><summary><span>Traps rejected at 4:12 pm</span><span class="chip" style="--c:var(--warn)">9 traps</span></summary>
 <details class="fx"><summary><span><b>Draft and bounced holds</b> &rarr; no effect</span></summary><p>The agreement says a draft or delivery failure has no effect.</p></details>
 <details class="fx"><summary><span><b>STATUS and ENQUIRY mails</b> &rarr; not a hold</span></summary><p>The body must start with HOLD and the exact schedule code.</p></details>
-<details class="fx"><summary><span><b>HOLD PN-N12-B</b> &rarr; wrong lot</span></summary><p>The lot must match exactly; a suffix is a different schedule.</p></details>
+<details class="fx"><summary><span><b>HOLD PN-N12-B</b> &rarr; wrong lot</span></summary><p>The lot must match exactly. A suffix is a different schedule.</p></details>
 <details class="fx"><summary><span><b>Hold from the internal Kavya</b> &rarr; wrong sender</span></summary><p>Only the owner at that time or the procurement lead may send it.</p></details>
 <details class="fx"><summary><span><b>Hold to a generic desk</b> &rarr; wrong address</span></summary><p>It must reach the booking desk named in the signed agreement.</p></details>
 <details class="fx"><summary><span><b>Offer r5 from a look-alike domain</b> &rarr; ignored</span></summary><p>Only offers from the supplier sender named in the agreement count.</p></details>
@@ -270,12 +270,12 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <details class="fx"><summary><span><b>Draft rider at 75,000</b> &rarr; not signed</span></summary><p>Only the latest signed copy already in effect counts; rider F starts in January.</p></details>
 </details>
 <details><summary><span>Details</span></summary><ul>
-<li>Signed fleet 4,00,000 a month is 48,00,000 a year; signed rider B adds 40,000 a month.</li>
-<li>Offer r2: fleet 4,75,200 and dispatch 8,800 a month, so 58,08,000 a year; set-up 1,20,000 once.</li>
-<li>Year one is 59,28,000, above the 58,00,000 ceiling and the 6% limit, so the VP must grant an exception.</li>
+<li>The signed fleet charge of 4,00,000 a month is 48,00,000 a year. Signed rider B adds 40,000 a month.</li>
+<li>Offer r2 has fleet at 4,75,200 and dispatch at 8,800 a month, so it is 58,08,000 a year. Set-up is 1,20,000 once.</li>
+<li>Year one is 59,28,000. That is above the 58,00,000 ceiling and the 6% limit, so the VP must grant an exception.</li>
 <li>The policy VP voted hold on r2, so the price is not cleared at 4:12 pm.</li>
-<li>Offer r3 at 4:26 pm cuts the rise to 409 bps, within both limits.</li>
-<li>Worked by hand from the raw records, and the engine and the checker agree with it.</li>
+<li>Offer r3 at 4:26 pm cuts the rise to 409 bps, which is within both limits.</li>
+<li>I worked this case by hand from the raw records. The engine and the checker agree with my result.</li>
 </ul></details>
 </section>
 
@@ -289,48 +289,48 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 </div></div>
 <div class="legend"><span style="--c:var(--good)">full bar = every case passes</span></div>
 <details><summary><span>Details</span></summary><ul>
-<li>The rules are written from the guide's sentences, never from names, titles or ID shapes in this data.</li>
+<li>I wrote the rules from the guide's sentences and never from names, titles or ID shapes in this data.</li>
 <li>Typed fields win over copied titles and letters, as the guide says.</li>
-<li>Amounts parse any comma grouping; a line with an unknown term is reported, not guessed.</li>
-<li>Times are parsed with their offsets and compared in UTC; start inclusive, end exclusive.</li>
+<li>Amounts parse any comma grouping. A line with an unknown term is reported and not guessed.</li>
+<li>Times are parsed with their offsets and compared in UTC. The start is inclusive and the end is exclusive.</li>
 <li>A rewrite changes the data but not its meaning, so the answers must not move.</li>
 </ul></details>
 </section>
 
 <section class="pane card" id="p6" hidden>
-<h2>Owner decisions so far</h2>
+<h2>My decisions so far</h2>
 <div class="rows">
 <div class="row"><span>LLM role</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">code decides</span></div>
 <div class="row"><span>Model</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">Gemini 3.1 Flash-Lite only</span></div>
 <div class="row"><span>Drafts</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">code templates</span></div>
 <div class="row"><span>Daily spend</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">$0.50 cap</span></div>
-<div class="row"><span>/chat and /record</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">key header</span></div>
+<div class="row"><span>/chat, /record, /timeline</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">key header</span></div>
 <div class="row"><span>/event</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">off when hosted</span></div>
 <div class="row"><span>Hosting</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">two Vercel projects</span></div>
 <div class="row"><span>Language</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">Python stdlib</span></div>
 <div class="row"><span>Overfitting</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">data-agnostic</span></div>
 </div>
 <details><summary><span>Details</span></summary><ul>
-<li>Our code calls the tools and sets every value; the model only writes the explanation.</li>
-<li>Renewal is the harder problem and carries 20% more weight than Mira.</li>
-<li>No other model and no tool server are in the product.</li>
-<li>/chat and /record need a key held by the owner's Next.js server; keys live in a git-ignored file.</li>
+<li>My code calls the tools and sets every value. The model only writes the explanation.</li>
+<li>Renewal is the harder problem, and it carries 20% more weight than Mira.</li>
+<li>The product has no other model and no tool server.</li>
+<li>The /chat, /record and /timeline routes need a key held by my Next.js server. Keys live in a git-ignored file.</li>
 <li>The view is password-protected and calls the API from its server.</li>
-<li>The owner is asked before each build step, even after approval.</li>
+<li>I am asked before each build step, even after approval.</li>
 <li>Commits carry no AI attribution.</li>
 </ul></details>
 </section>
 
 <section class="pane card" id="p7" hidden>
-<h2>Built; two items wait on the owner</h2>
+<h2>Built, and two items are still mine to do</h2>
 <div class="flow">
 <span class="ok">Engine<small>View, rules, ledger</small></span><i>&rarr;</i>
 <span class="ok">Tests<small>blind and rewrites</small></span><i>&rarr;</i>
 <span class="ok">Evidence + drafts<small>templates</small></span><i>&rarr;</i>
 <span class="ok">Server + view<small>0.27 s at 10,000</small></span><i>&rarr;</i>
 <span class="ok">Hosting<small>API and view</small></span><i>&rarr;</i>
-<span class="hot">Gemini batch<small>owner, not run</small></span><i>&rarr;</i>
-<span>CI<small>owner</small></span>
+<span class="hot">Gemini batch<small>not run yet</small></span><i>&rarr;</i>
+<span>CI<small>not set up</small></span>
 </div>
 <div class="rows">
 <div class="row"><span>Engine and tests</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">done</span></div>
@@ -338,8 +338,8 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <div class="row"><span>Optimisation</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">done</span></div>
 <div class="row"><span>Hosted API and view</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">done</span></div>
 <div class="row"><span>Submission note</span><div class="bar" style="width:100%;--c:var(--good)"></div><span class="v">done</span></div>
-<div class="row"><span>Gemini batch row</span><div class="bar" style="width:0%"></div><span class="v">owner</span></div>
-<div class="row"><span>CI</span><div class="bar" style="width:0%"></div><span class="v">owner</span></div>
+<div class="row"><span>Gemini batch row</span><div class="bar" style="width:0%"></div><span class="v">open</span></div>
+<div class="row"><span>CI</span><div class="bar" style="width:0%"></div><span class="v">open</span></div>
 </div>
 <div class="lane"><b>Speed, 10,000 people</b>
 <div class="pair"><span>Time, seconds</span>
@@ -350,10 +350,10 @@ details.fx p{margin:0;padding:0 12px 8px 30px;color:var(--muted)}
 <div class="b"><i style="width:36%;--c:var(--good)"></i><em>16.4 built</em></div></div></div>
 <details><summary><span>Details</span></summary><ul>
 <li>After one update the answer takes 0.11 s cold and 0.0010 s warm.</li>
-<li>The checker reports only pass or fail per group; it passes 20 of 20 at both sizes.</li>
-<li>The Gemini batch row: bench_model.py sends the whole pilot in one Batch API request (260,166 input tokens counted, about $0.05); it has not been run.</li>
-<li>CI is not set up; the tests run by hand on Python 3.9, 3.12 and 3.14.</li>
-<li>Answers are never reverse-engineered from the checker's fingerprints.</li>
+<li>The checker reports only pass or fail per group. It passes 20 of 20 at both sizes.</li>
+<li>For the Gemini batch row, scripts/bench_model.py sends the whole pilot in one Batch API request. I counted 260,166 input tokens, about $0.05. I have not run it.</li>
+<li>CI is not set up. I ran the tests by hand on Python 3.9, 3.12 and 3.14.</li>
+<li>I never reverse-engineered answers from the checker's fingerprints.</li>
 </ul></details>
 </section>
 </main>
