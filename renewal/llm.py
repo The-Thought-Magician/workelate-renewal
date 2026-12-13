@@ -100,9 +100,12 @@ def claude_cli(model: str, prompt: str) -> Raw:
     config = os.path.join(state_dir(), 'empty-mcp.json')
     with open(config, 'w', encoding='utf-8') as out:
         out.write('{"mcpServers": {}}')
-    done = subprocess.run(['claude', '-p', '--bare', '--model', 'haiku', '--tools', '', '--strict-mcp-config', '--mcp-config', config,
+    dropped = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'GEMINI_API_KEY')
+    env = {name: value for name, value in os.environ.items() if name not in dropped}
+    system = 'Explain only the given results. Never write drafts or messages. Cite only the record IDs given.'
+    done = subprocess.run(['claude', '-p', '--system-prompt', system, '--model', 'haiku', '--tools', '', '--strict-mcp-config', '--mcp-config', config,
                            '--no-session-persistence', '--output-format', 'json'],
-                          input=prompt, capture_output=True, text=True, timeout=120, check=True)
+                          input=prompt, capture_output=True, text=True, timeout=120, check=True, env=env, cwd=state_dir())
     data = json.loads(done.stdout)
     usage = data.get('usage', {})
     return str(data['result']).strip(), int(usage.get('input_tokens', 0)), int(usage.get('output_tokens', 0))

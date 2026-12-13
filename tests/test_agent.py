@@ -208,6 +208,22 @@ class LlmTests(Scratch):
         self.assertGreater(fresh.spent_today(), 0)
 
 
+class ClaudeCliTests(Scratch):
+    def test_subscription_run_has_no_bare_and_no_api_key(self):
+        reply = mock.Mock(stdout=json.dumps({'result': ' ok ', 'usage': {'input_tokens': 3, 'output_tokens': 2}}))
+        env = {'ANTHROPIC_API_KEY': 'sk-test', 'ANTHROPIC_AUTH_TOKEN': 'token', 'GEMINI_API_KEY': 'key', 'KEEP': '1', 'RENEWAL_HOME': str(self.dir)}
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(llm.subprocess, 'run', return_value=reply) as run:
+            result = llm.claude_cli('haiku', 'prompt')
+        args, kwargs = run.call_args
+        self.assertNotIn('--bare', args[0])
+        self.assertIn('--system-prompt', args[0])
+        for name in ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'GEMINI_API_KEY'):
+            self.assertNotIn(name, kwargs['env'])
+        self.assertEqual(kwargs['env']['KEEP'], '1')
+        self.assertEqual(kwargs['cwd'], str(self.dir))
+        self.assertEqual(result, ('ok', 3, 2))
+
+
 class McpTests(Scratch):
     def exchange(self, messages: list) -> list:
         sink = io.StringIO()
