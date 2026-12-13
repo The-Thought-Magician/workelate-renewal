@@ -1,7 +1,7 @@
 """Read the tables once: dedupe by id, parse timestamps to UTC epoch seconds."""
 import json
+import os
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 TABLES = ['access', 'chat', 'documents', 'handoffs', 'mail', 'policy', 'reminders', 'signoffs', 'staff', 'tasks']
@@ -35,8 +35,8 @@ def format_time(seconds: Optional[int]) -> Optional[str]:
     return datetime.fromtimestamp(seconds, IST).strftime('%Y-%m-%dT%H:%M+05:30')
 
 
-def read_lines(folder: Path, name: str) -> List[Record]:
-    with (folder / (name + '.jsonl')).open(encoding='utf-8') as lines:
+def read_lines(folder: Any, name: str) -> List[Record]:
+    with open(os.path.join(folder, name + '.jsonl'), encoding='utf-8') as lines:
         return [json.loads(line) for line in lines if line.strip()]
 
 
@@ -67,7 +67,7 @@ def dedupe(rows: List[Record]) -> Tuple[List[Record], int, int]:
     return sorted(kept.values(), key=lambda r: r['_n']), repeats, differing
 
 
-def load(folder: Path) -> Db:
+def load(folder: Any) -> Db:
     tables: Dict[str, List[Record]] = {}
     duplicates = conflicts = 0
     for name in TABLES:
