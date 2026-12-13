@@ -97,6 +97,22 @@ class Hosted(unittest.TestCase):
         self.assertTrue(out['model_used'])
         self.assertEqual(out['text'], 'The letter x644f190f879f.')
 
+    def test_record_needs_the_key_and_hides_other_records(self) -> None:
+        body = {'size': '1000', 'question': QUESTION, 'id': 'x644f190f879f'}
+        self.assertEqual(call('/record', 'POST', body, {'X-Renewal-Key': KEY})[0], 403)
+        with mock.patch.dict(os.environ, {'RENEWAL_CHAT_KEY': KEY}):
+            self.assertEqual(call('/record', 'POST', body)[0], 401)
+            self.assertEqual(call('/record', 'POST', body, {'X-Renewal-Key': 'wrong'})[0], 401)
+            status, out, _ = call('/record', 'POST', body, {'X-Renewal-Key': KEY})
+            self.assertEqual(status, 200)
+            support = call('/answer', 'POST', {'size': '1000', 'question': QUESTION})[1]['evidence']['support']
+            seen = next(i for ids in support.values() for i in ids)
+            _, shown, _ = call('/record', 'POST', dict(body, id=seen), {'X-Renewal-Key': KEY})
+            self.assertTrue(shown['visible'])
+            self.assertEqual(shown['record']['id'], seen)
+            self.assertEqual(call('/record', 'POST', dict(body, id='nope'), {'X-Renewal-Key': KEY})[1], {'visible': False})
+            self.assertEqual(call('/record', 'POST', dict(body, id=5), {'X-Renewal-Key': KEY})[0], 400)
+
     def test_hosted_defaults(self) -> None:
         call('/health')
         self.assertTrue(index._app.hosted)

@@ -1,6 +1,6 @@
 """Minimal JSON HTTP server over the engine: python3 server.py [--port 8080] [--host 127.0.0.1].
 
-Routes: GET /health, GET /questions?size=1000|10000; POST /answer, /chat, /event. Only the two bundled data folders are reachable.
+Routes: GET /health, GET /questions?size=1000|10000; POST /answer, /chat, /record, /event. Only the two bundled data folders are reachable.
 """
 from __future__ import annotations
 
@@ -197,6 +197,15 @@ class App:
         return {'text': text, 'evidence': cited, 'model_used': used_model, 'guard': reasons, 'blocked': blocked,
                 'session': next_session(session, ctx, message, cited)}
 
+    def record(self, body: Body) -> Body:
+        state = self.state(body.get('size'))
+        record_id = body.get('id')
+        if not isinstance(record_id, str) or not isinstance(body.get('question'), str):
+            raise BadRequest('question and id must be strings')
+        ctx = ctx_of(state, self.question(body['size'], body['question']))
+        result = tools.evidence(ctx, record_id)
+        return result if result.get('visible') else {'visible': False}
+
     def event(self, body: Body) -> Body:
         state = self.state(body.get('size'))
         table, record = body.get('table'), body.get('record')
@@ -277,7 +286,7 @@ def dispatch(app: App, method: str, path: str, body_bytes: bytes, ip: str, now: 
             return 200, {'ok': True}
         if method == 'GET' and path == '/questions':
             return 200, app.question_list((parse_qs(query).get('size') or [None])[0])
-        handler = {'/answer': app.answer, '/chat': app.chat, '/event': app.event}.get(path)
+        handler = {'/answer': app.answer, '/chat': app.chat, '/record': app.record, '/event': app.event}.get(path)
         if handler is None:
             return 404, {'error': 'not found'}
         if method != 'POST':
@@ -286,10 +295,10 @@ def dispatch(app: App, method: str, path: str, body_bytes: bytes, ip: str, now: 
             refused = 403 if app.hosted else authorized(auth)
             if refused:
                 return refused, {'error': 'events are disabled' if refused == 403 else 'unauthorized'}
-        if path == '/chat' and app.hosted:
+        if path in ('/chat', '/record') and app.hosted:
             refused = chat_authorized(chat_key)
             if refused:
-                return refused, {'error': 'chat is disabled' if refused == 403 else 'unauthorized'}
+                return refused, {'error': path[1:] + ' is disabled' if refused == 403 else 'unauthorized'}
         try:
             body = json.loads(body_bytes.decode('utf-8'))
         except ValueError:
