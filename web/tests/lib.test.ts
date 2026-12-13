@@ -57,11 +57,15 @@ describe('timeline helpers', () => {
     { id: 'b', at: '2026-12-14T16:48+05:30', viewer: 'v', name: null, allowed: true },
   ];
 
-  it('fits the axis around the promise, the stops and the cut-off', () => {
-    const axis = axisOf(stops, '2026-12-14T15:30+05:30', '2026-12-14T17:00+05:30');
-    expect(new Date(axis.start).toISOString()).toBe('2026-12-14T07:30:00.000Z');
+  it('fits the axis to the records near the stops and ends half an hour after the cut-off', () => {
+    const rec = (at: string) => ({ id: at, table: 'mail', lane: 'supplier' as const, at, kind: 'x', summary: '', visible: true, why: null });
+    const records = [rec('2026-12-14T12:55+05:30'), rec('2026-12-14T15:02+05:30'), rec('2026-12-14T16:01+05:30')];
+    const axis = axisOf(stops, '2026-12-14T15:30+05:30', '2026-12-14T17:00+05:30', records);
+    expect(new Date(axis.start).toISOString()).toBe('2026-12-14T09:30:00.000Z');
     expect(new Date(axis.end).toISOString()).toBe('2026-12-14T12:00:00.000Z');
-    expect(axis.ticks).toHaveLength(5);
+    expect(axis.ticks).toHaveLength(3);
+    const late = axisOf(stops, '2026-12-14T15:30+05:30', '2026-12-14T17:00+05:30', [rec('2026-12-14T16:01+05:30')]);
+    expect(new Date(late.start).toISOString()).toBe('2026-12-14T09:30:00.000Z');
   });
 
   it('puts crowded items into extra rows', () => {

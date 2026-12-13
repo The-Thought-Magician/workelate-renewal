@@ -12,18 +12,22 @@ const ceilTo = (t: number, unit: number): number => Math.ceil((t + IST_OFFSET) /
 
 export type Axis = { start: number; end: number; ticks: number[] };
 
-/** Window from two hours before the first stop or promise to a quarter hour after the last stop or cut-off, on the hour and half hour. */
-export function axisOf(stops: readonly TimelineStop[], promise: string | null, cutoff: string | null): Axis {
+const QUARTER = HOUR / 4;
+
+/** From the earliest record within three hours before the first stop (never later than half an hour before the promise) to half an hour after the last stop or cut-off. */
+export function axisOf(stops: readonly TimelineStop[], promise: string | null, cutoff: string | null, records: readonly TimelineRecord[] = []): Axis {
   const times = stops.map((s) => ms(s.at));
-  const early = [...times, ...(promise ? [ms(promise)] : [])];
+  const first = times.length ? Math.min(...times) : promise ? ms(promise) : Date.now();
   const late = [...times, ...(cutoff ? [ms(cutoff)] : [])];
-  const first = early.length ? Math.min(...early) : Date.now();
   const last = late.length ? Math.max(...late) : first;
-  const start = floorTo(first - 2 * HOUR, HOUR);
-  const end = Math.max(ceilTo(last + HOUR / 4, HALF), start + 2 * HOUR);
+  const end = ceilTo(last + HALF, QUARTER);
+  const near = records.map((r) => ms(r.at)).filter((t) => t >= first - 3 * HOUR && t <= end);
+  let start = near.length ? floorTo(Math.min(...near), QUARTER) : floorTo(first - 2 * HOUR, HOUR);
+  if (promise) start = Math.min(start, floorTo(ms(promise) - HALF, QUARTER));
+  start = Math.min(start, first - HALF);
   const ticks: number[] = [];
-  for (let t = start; t <= end; t += HOUR) ticks.push(t);
-  return { start, end, ticks };
+  for (let t = ceilTo(start, HOUR); t <= end; t += HOUR) ticks.push(t);
+  return { start, end: Math.max(end, start + 2 * HOUR), ticks };
 }
 
 export const pct = (t: number, axis: Axis): number => ((t - axis.start) / (axis.end - axis.start)) * 100;

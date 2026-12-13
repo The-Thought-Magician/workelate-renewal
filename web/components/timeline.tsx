@@ -74,7 +74,7 @@ type Props = {
 };
 
 export function Timeline({ records, viewed, fresh, stops, selected, promise, cutoff, names, count, playing, onSelect, onStep, onPlay }: Props) {
-  const axis = axisOf(stops, promise, cutoff);
+  const axis = axisOf(stops, promise, cutoff, records);
   const track = useRef<HTMLDivElement>(null);
   const band = useRef<HTMLDivElement>(null);
   const width = useWidth(track, 880);
