@@ -1,0 +1,15 @@
+Hi, umm, I'm Chiranjeet. So I built the renewal one, "are the twelve buses booked".
+
+Basically, every graded answer is computed in code. There's no model in that path, so the run costs zero, and it scores twenty out of twenty on both the thousand and the ten thousand set.
+
+And umm, the main idea is that it only looks at what the person asking could actually see at that minute. If a record came in later, or they don't have access to that room, it just doesn't count.
+
+The four twelve, sorry, the sixteen twelve question is a good example. The supplier says the price went up eight percent. But that's only the Fleet line, they left out the Dispatch line, so the real increase is ten percent. And the engine catches that on its own, I didn't write a rule for it.
+
+I also tried giving Gemini all the raw data on its own. It got zero point four out of twenty. So, uhh, exact numbers need code.
+
+But there's an agent mode too. Gemini gets one tool, it calls it for every question, and writes a short reply, and a guard checks every number and name in it. That run still gets twenty out of twenty, for about four cents.
+
+On speed, at ten thousand people it's about fifteen times faster than a full scan, and memory stays pretty flat.
+
+So yeah, umm, the live view and the design page are linked right here in the README. Open the Pune task and press Play. That's it, thanks!

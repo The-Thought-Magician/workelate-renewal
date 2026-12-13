@@ -1,5 +1,7 @@
 # WorkElate Renewal agent
 
+A 90-second voice note about the project is in [docs/voice/voice-note.mp3](docs/voice/voice-note.mp3), with its script in [docs/voice/script.txt](docs/voice/script.txt). The voice is generated with Gemini text-to-speech from my own script.
+
 My design page is here: https://claude.ai/artifact/22njiesBwqunxx7byJLxve
 
 The live view is at https://workelate-view-2a12b2.vercel.app and the password is `6jmJ3wM6jQCcQUp3vt6Aph73`.
