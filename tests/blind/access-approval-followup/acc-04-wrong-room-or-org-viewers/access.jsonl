@@ -1,0 +1,5 @@
+{"id": "x49cb3764a3b2", "org": "BL", "room": "room2ad974e10353", "at": "2026-12-14T09:00+05:30", "viewer": "x1492841726bc", "state": "revoke"}
+{"id": "x1b9fb1639403", "org": "ZZ", "room": "room2ad974e10353", "at": "2026-12-13T09:00+05:30", "viewer": "xcb701fb4fa7c", "state": "grant"}
+{"id": "xc2cffc9743ba", "org": "BL", "room": "room2ad974e10353", "at": "2026-12-13T09:00+05:30", "viewer": "x06445d1b3fe9", "state": "grant"}
+{"id": "xf02fd85e2041", "org": "BL", "room": "roomd966a585eb7e", "at": "2026-12-13T09:00+05:30", "viewer": "x51a7c70525d2", "state": "grant"}
+{"id": "xf8355a460451", "org": "BL", "room": "roomd966a585eb7e", "at": "2026-12-14T10:00+05:30", "viewer": "x1492841726bc", "state": "grant"}
