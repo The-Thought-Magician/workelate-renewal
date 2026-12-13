@@ -1,6 +1,6 @@
 # WorkElate Renewal agent
 
-The design and plan are on one web page: https://claude.ai/artifact/22njiesBwqunxx7byJLxve
+My design page is here: https://claude.ai/artifact/22njiesBwqunxx7byJLxve
 
 I built this for the WorkElate challenge "Are the 12 buses booked?".
 It answers time-stamped procurement questions from JSONL event logs and explains each answer with record IDs.
@@ -25,7 +25,7 @@ The tests pass on Python 3.9, 3.12 and 3.14.
 | `web/` | The Next.js page that talks to the API. |
 | `tests/` | The Python unit tests in `tests/python/`, with the hand-written blind cases and the mutation tests. |
 | `out/` | The committed outputs: `pilot.jsonl` for 1,000 people and `rollout.jsonl` for 10,000. |
-| `docs/` | The architecture diagram, the plan page and the memory research. |
+| `docs/` | The architecture diagram, my design page in `docs/design/` and the memory research. |
 | `challenge/` | The organisers' kit, unchanged: story, case file, data guide, starter, checker and data for 1,000 and 10,000 people. |
 
 ## Run
