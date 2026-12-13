@@ -10,7 +10,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 os.environ['RENEWAL_HOME'] = os.path.join(tempfile.gettempdir(), 'renewal-home')
 
-import server  # noqa: E402
+from renewal import server  # noqa: E402
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:

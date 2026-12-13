@@ -1,4 +1,4 @@
-"""One-off comparison: a model answers every pilot question from the raw tables. python3 bench_model.py FOLDER --count|--submit|--fetch."""
+"""One-off comparison: a model answers every pilot question from the raw tables. python3 scripts/bench_model.py FOLDER --count|--submit|--fetch."""
 import argparse
 import json
 import os
@@ -8,11 +8,13 @@ import urllib.error
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
-from renewal import llm
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+from renewal import llm  # noqa: E402
 
 MODEL = 'gemini-3.1-flash-lite'
 API = 'https://generativelanguage.googleapis.com/v1beta/'
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 GROUPS = ('agreement', 'price', 'approval', 'followup', 'next')
 FINAL = ('SUCCEEDED', 'FAILED', 'CANCELLED', 'EXPIRED')
 EXCLUDED = ('checks.jsonl',)

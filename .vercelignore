@@ -2,6 +2,7 @@
 scratch/
 .claude/
 tests/
+scripts/
 docs/
 out/
 **/checks.jsonl

@@ -1,4 +1,4 @@
-"""Fill the submission table on this machine: python3 bench.py [--runs 5] [--sizes 1000 10000]."""
+"""Fill the submission table on this machine: python3 scripts/bench.py [--runs 5] [--sizes 1000 10000]."""
 import argparse
 import contextlib
 import json
@@ -13,7 +13,7 @@ import tempfile
 import time
 from typing import Iterator, List, Tuple
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
 from renewal.live import answers_of, apply_event, open_state  # noqa: E402

@@ -1,4 +1,4 @@
-"""Minimal JSON HTTP server over the engine: python3 server.py [--port 8080] [--host 127.0.0.1].
+"""Minimal JSON HTTP server over the engine: python3 -m renewal.server [--port 8080] [--host 127.0.0.1].
 
 Routes: GET /health, GET /questions?size=1000|10000, GET /tasks?size=1000|10000; POST /answer, /chat, /record, /timeline, /event. Only the two bundled data folders are reachable.
 """
@@ -22,7 +22,7 @@ from renewal.fmt import clock_of
 from renewal.live import EVENT_TABLES, apply_event, open_state
 from renewal.load import format_time, parse_time, stamp
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SIZES = ('1000', '10000')
 MAX_BODY = 64 * 1024
 MAX_LINE = 8192

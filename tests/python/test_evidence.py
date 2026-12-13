@@ -5,9 +5,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
-sys.path.insert(0, str(ROOT / 'tests'))
+sys.path.insert(0, str(ROOT / 'tests' / 'python'))
 
 from renewal.drafts import MARK, leaks, reminder, render, supplier_hold  # noqa: E402
 from renewal.engine import GROUPS, run  # noqa: E402
@@ -18,7 +18,7 @@ from test_engine import fixture, hold  # noqa: E402
 DATA = ROOT / 'challenge' / 'data'
 PILOT = DATA / '1000' / 'renewal'
 PILOT_QUESTION = 'x29e267e6f08b'
-FOLDERS = [DATA / '1000' / 'renewal', DATA / '10000' / 'renewal'] + sorted(p for p in (ROOT / 'tests' / 'blind').glob('*/*') if p.is_dir())
+FOLDERS = [DATA / '1000' / 'renewal', DATA / '10000' / 'renewal'] + sorted(p for p in (ROOT / 'tests' / 'python' / 'blind').glob('*/*') if p.is_dir())
 QUOTE_TEXT = 'Fleet | INR 1,10,000 | month\nDispatch | INR 0 | month\nMobilisation | INR 0 | once'
 
 
@@ -43,7 +43,7 @@ def letter(mid: str, files: list, sender: str = 's@sup.example', delivery: str =
 
 
 def explain_fixture(extra: dict, question_at: str = '2026-12-14T16:00+05:30') -> dict:
-    with tempfile.TemporaryDirectory(dir=str(ROOT / 'tests')) as folder:
+    with tempfile.TemporaryDirectory(dir=str(ROOT / 'tests' / 'python')) as folder:
         fixture(Path(folder), extra, question_at)
         return explained(Path(folder))[0]
 
@@ -250,7 +250,7 @@ class DraftTests(unittest.TestCase):
 
 class DemoTests(unittest.TestCase):
     def demo(self, *args: str) -> str:
-        done = subprocess.run([sys.executable, str(ROOT / 'demo.py'), str(PILOT)] + list(args), capture_output=True, text=True, timeout=120)
+        done = subprocess.run([sys.executable, str(ROOT / 'scripts' / 'demo.py'), str(PILOT)] + list(args), capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stderr)
         return done.stdout
 
@@ -285,7 +285,7 @@ class DemoTests(unittest.TestCase):
         self.assertFalse([p for p in (ROOT / 'scratch').glob('demo-*')])
 
     def test_update_applies_a_new_event_and_repeats_idempotently(self) -> None:
-        with tempfile.TemporaryDirectory(dir=str(ROOT / 'tests')) as folder:
+        with tempfile.TemporaryDirectory(dir=str(ROOT / 'tests' / 'python')) as folder:
             event = Path(folder) / 'event.json'
             event.write_text(json.dumps({'id': 'xnewhold', 'org': 'TW', 'room': 'room0d8cfacf8903', 'at': '2026-12-14T16:15+05:30',
                                          'thread': 'mx', 'sender': 'arjun.mehta.cceb75b3@tamarind.example', 'to': 'pune.nights@copperleaf.example',

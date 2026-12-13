@@ -1,22 +1,24 @@
-"""Terminal demo, offline and simulated: demo.py FOLDER (--question QID | --replay TASK | --duplicate QID | --update EVENT.json TABLE)."""
+"""Terminal demo, offline and simulated: python3 scripts/demo.py FOLDER (--question QID | --replay TASK | --duplicate QID | --update EVENT.json TABLE)."""
 from __future__ import annotations
 
 import json
 import os
 import sys
 
-from renewal.fmt import ACTIONS, clock_of, inr, reminder_text
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+
+from renewal.fmt import ACTIONS, clock_of, inr, reminder_text  # noqa: E402
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from typing import Any, Dict, Iterator, List, Optional, Tuple
 
-USAGE = ('usage: demo.py FOLDER --question QID | --replay TASK | --duplicate QID | --update EVENT.json TABLE\n'
+USAGE = ('usage: scripts/demo.py FOLDER --question QID | --replay TASK | --duplicate QID | --update EVENT.json TABLE\n'
          '  --question QID      readable answer, drafts, evidence and one rejected record\n'
          '  --replay TASK       step through the task\'s questions in clock order and show what changed\n'
          '  --duplicate QID     re-apply one existing event to a live state in a scratch overlay and show nothing changes\n'
          '  --update EVENT.json TABLE  apply a new event the same way and show the changed answers')
-ROOT = os.path.dirname(os.path.abspath(__file__))
 HEADLINE = 'WorkElate renewal assistant. SIMULATION: nothing is sent, booked or created.'
 SECTIONS = {'agreement': 'agreement', 'price': 'price', 'approval': 'approvals', 'followup': 'follow-up', 'next': 'action and reminder'}
 
@@ -401,7 +403,6 @@ def main(argv: List[str]) -> None:
 
 
 if __name__ == '__main__':
-    sys.path.insert(0, ROOT)
     try:
         main(sys.argv[1:])
     except (OSError, ValueError, KeyError) as error:

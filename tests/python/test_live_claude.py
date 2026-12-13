@@ -9,10 +9,10 @@ from pathlib import Path
 from typing import Tuple
 from unittest import mock
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from renewal import facts, guard, llm, tools  # noqa: E402
-from tests.test_agent import Scratch  # noqa: E402
+from test_agent import Scratch  # noqa: E402
 
 DROPPED = ('ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'GEMINI_API_KEY')
 SYSTEM = 'Explain only the given results. Never write drafts or messages. Cite only the record IDs given.'
