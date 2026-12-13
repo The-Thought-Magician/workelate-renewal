@@ -159,12 +159,12 @@ function RejectedRow({ item, group, reason }: { item: Rejected; group: Group; re
   );
 }
 
-function Section({ title, count, badge, children, defaultOpen }: { title: string; count?: number; badge?: React.ReactNode; children: React.ReactNode; defaultOpen?: boolean }) {
+function Section({ title, count, badge, tone, children, defaultOpen }: { tone?: 'bad'; title: string; count?: number; badge?: React.ReactNode; children: React.ReactNode; defaultOpen?: boolean }) {
   return (
-    <Collapsible defaultOpen={defaultOpen} className="rounded-lg border bg-card">
+    <Collapsible defaultOpen={defaultOpen} className={cn('rounded-lg border bg-card', tone === 'bad' && 'border-bad/40')}>
       <CollapsibleTrigger className="group flex w-full items-center gap-2 rounded-lg px-4 py-3 text-left text-sm font-semibold">
-        {title}
-        {count !== undefined ? <Badge>{count}</Badge> : null}
+        <span className={cn(tone === 'bad' && 'text-bad')}>{title}</span>
+        {count !== undefined ? <Badge tone={tone}>{count}</Badge> : null}
         {badge}
         <ChevronDown className="ml-auto size-4 transition-transform group-data-[state=open]:rotate-180" aria-hidden="true" />
       </CollapsibleTrigger>
@@ -194,7 +194,7 @@ export function AnswerView({ answer, names, before, beforeLabel }: { answer: Ans
         <Chips chips={chipsOf(answer)} />
         <Legend />
       </div>
-      <div className="columns-1 gap-4 lg:columns-2 2xl:columns-3">
+      <div className="columns-1 gap-4 lg:columns-2">
         {cardsOf(answer).map((card) => (
           <Card key={card.key} aria-labelledby={`card-${card.key}`} className="mb-4 break-inside-avoid">
             <div>
@@ -221,17 +221,17 @@ export function AnswerView({ answer, names, before, beforeLabel }: { answer: Ans
       <Section title="All changes since the earlier stop">
         <ChangeDiff now={answer} before={before} names={names} beforeLabel={beforeLabel} />
       </Section>
-      <Section title="Rejected records" count={rejectedTotal}>
+      <Section title="Rejected records" count={rejectedTotal} tone={rejectedTotal ? 'bad' : undefined}>
         <div className="flex flex-col gap-3">
           {rejectedTotal === 0 ? <p className="m-0 text-sm text-muted-foreground">Nothing was turned down.</p> : null}
           {GROUPS.filter((g) => rejected[g]?.length).map((g) => (
             <div key={g}>
-              <h4 className="m-0 mb-1 text-sm font-medium">
+              <h4 className="m-0 mb-1 text-sm font-medium text-bad">
                 {GROUP_LABEL[g]} ({rejected[g].length})
               </h4>
               <ul className="m-0 flex list-none flex-col gap-1 p-0 text-sm">
                 {rejectedGroups(rejected[g]).map((grp) => (
-                  <li key={grp.key} className="border-t pt-1">
+                  <li key={grp.key} className="border-l-2 border-t border-l-bad pl-2 pt-1">
                     {grp.items.length === 1 ? (
                       <RejectedRow item={grp.items[0]} group={g} reason={`${grp.label}`} />
                     ) : (

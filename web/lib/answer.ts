@@ -329,3 +329,46 @@ export function rejectedGroups(items: readonly Rejected[]): RejectedGroup[] {
 function capital(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+/** The stop to open a task on: the first whose asker has access, else the first. Undefined while an answer that could still decide it is unknown. */
+export function defaultStop(rows: readonly Question[], answers: ReadonlyMap<string, Answer>): string | undefined {
+  for (const q of rows) {
+    const a = answers.get(q.id);
+    if (!a) return undefined;
+    if (hasAccess(a)) return q.id;
+  }
+  return rows[0]?.id;
+}
+
+export type Rejection = { banner: string; fields: string[] };
+
+const FIELD_RULES: [RegExp, string[]][] = [
+  [/^hold mail not delivered/, ['delivery']],
+  [/^wrong desk/, ['to']],
+  [/^before task creation|^after the cut-off/, ['at']],
+  [/^body does not start/, ['body']],
+  [/^sender was not/, ['sender']],
+  [/^sign-off by someone who is not/, ['by']],
+  [/^sign-off on another quote/, ['quote']],
+  [/^quote not issued|^rider draft, not signed|^handoff only/, ['status']],
+  [/^other parent/, ['parent']],
+  [/^other lot/, ['lot']],
+];
+
+/** The engine's reason for turning a record down, in plain words, and the fields that reason names. */
+export function rejectionOf(item: Rejected): Rejection {
+  const raw = item.reason;
+  const delivery = /^hold mail not delivered \((.+)\)$/.exec(raw);
+  const banner = delivery
+    ? `Rejected: the HOLD mail was not delivered (${delivery[1]}), so it does not count.`
+    : `Rejected: ${humanTimes(raw)}.`;
+  const hit = FIELD_RULES.find(([re]) => re.test(raw));
+  return { banner, fields: hit ? hit[1] : [] };
+}
+
+/** Every record the answer turned down, by record ID. */
+export function rejectedById(a: Answer | null | undefined): Map<string, Rejected> {
+  const out = new Map<string, Rejected>();
+  for (const g of GROUPS) for (const r of a?.evidence?.rejected?.[g] ?? []) out.set(r.id, r);
+  return out;
+}

@@ -12,9 +12,12 @@ export function outcomeChip(task: Pick<TaskSummary, 'outcome'>): Standing {
   return { label: 'not reserved', tone: 'bad' };
 }
 
+/** True for a lot that is a generated ID such as `lotfba62bd77c8c`, not a lot code a person would read out. */
+export const isMachineLot = (lot: string | null | undefined): boolean => !!lot && /^lot[0-9a-f]{12}$/.test(lot);
+
 export function placeOf(task: Pick<TaskSummary, 'city' | 'lot' | 'desk' | 'org'>): string {
   const where = task.city ?? task.desk?.split('@')[0] ?? task.org;
-  return task.lot ? `${task.lot} · ${where}` : where;
+  return task.lot && !isMachineLot(task.lot) ? `${task.lot} · ${where}` : where;
 }
 
 export function dueOf(task: Pick<TaskSummary, 'due'>): string {

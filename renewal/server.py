@@ -368,7 +368,7 @@ def kind_of(table: str, row: Dict[str, Any]) -> str:
 
 
 def timeline_of(state: State, ctx: tools.Ctx, questions: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Every record of the task's room as headers with whether the question's View shows it, plus the clock stops and marked times."""
+    """Every record of the task's room as headers with whether the question's View shows it and, if so, its role in the answer (used as evidence, rejected, or other), plus the clock stops and marked times."""
     from renewal.index import ROOM_TABLES
     from renewal.view import in_force
     if ctx.task is None:
@@ -384,6 +384,12 @@ def timeline_of(state: State, ctx: tools.Ctx, questions: List[Dict[str, Any]]) -
             if table == 'policy':
                 officers.update((row['vp'], row['finance']))
     found.sort(key=lambda x: (x[0], x[1], x[2]))
+    used: Set[str] = set()
+    turned_down: Set[str] = set()
+    if ctx.allowed:
+        evidence = ctx.evidence()
+        used = {i for ids in evidence['support'].values() for i in ids}
+        turned_down = {r['id'] for items in evidence['rejected'].values() for r in items}
     records = []
     for at_s, table, _, row in found[-TIMELINE_ROWS:]:
         why = None
@@ -394,7 +400,8 @@ def timeline_of(state: State, ctx: tools.Ctx, questions: List[Dict[str, Any]]) -
         elif not in_force(view, row):
             why = 'not in force'
         records.append({'id': row['id'], 'table': table, 'lane': lane_of(table, row, internal, officers), 'at': format_time(at_s),
-                        'kind': kind_of(table, row), 'summary': summary_of(ctx, table, row), 'visible': why is None, 'why': why})
+                        'kind': kind_of(table, row), 'summary': summary_of(ctx, table, row), 'visible': why is None, 'why': why,
+                        'role': None if why else 'used' if row['id'] in used else 'rejected' if row['id'] in turned_down else 'other'})
     mine = sorted((q for q in questions if q['org'] == ctx.org and q['task'] == ctx.task_id), key=lambda q: parse_time(q['at']))
     stops = []
     contexts = {}

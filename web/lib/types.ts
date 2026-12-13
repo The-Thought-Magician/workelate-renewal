@@ -76,6 +76,7 @@ export type TimelineRecord = {
   summary: string;
   visible: boolean;
   why: 'future' | 'not in force' | 'access' | null;
+  role?: 'used' | 'rejected' | 'other' | null;
 };
 export type TimelineStop = { id: string; at: string; viewer: string; name: string | null; allowed: boolean };
 export type Timeline = {
