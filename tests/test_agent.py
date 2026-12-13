@@ -493,7 +493,7 @@ class ServerTests(Scratch):
         self.assertEqual(len({t['id'] for t in tasks}), len(tasks))
         task = next(t for t in tasks if t['id'] == 'x79d7179279ab')
         self.assertEqual((task['org'], task['title'], task['owner_name'], task['questions']), ('TW', 'Confirm bus reservation with Kavya', 'Arjun Mehta', 7))
-        self.assertEqual(set(task), {'id', 'org', 'title', 'owner_name', 'due', 'questions'})
+        self.assertEqual(set(task), {'id', 'org', 'title', 'owner_name', 'due', 'questions', 'lot', 'desk', 'city', 'outcome'})
         self.assertEqual(rows[0]['asker_name'], 'Leena Das')
         self.assertIs(server.dispatch(self.app, 'GET', '/tasks?size=1000', b'', 'a')[1], tasks)
         self.assertEqual(server.dispatch(self.app, 'GET', '/tasks', b'', 'a')[0], 400)

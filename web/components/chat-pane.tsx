@@ -89,7 +89,7 @@ function Message({ role, content, custom, error }: { role: string; content: stri
   const mine = role === 'user';
   return (
     <MessagePrimitive.Root className={mine ? 'flex justify-end' : 'flex justify-start'}>
-      <div className={mine ? 'max-w-[90%] rounded-lg bg-primary px-3 py-2 text-sm text-primary-foreground' : 'max-w-[95%] rounded-lg border bg-card px-3 py-2 text-sm'}>
+      <div className={mine ? 'max-w-[90%] rounded-lg bg-primary px-3 py-2 text-base text-primary-foreground' : 'max-w-[95%] rounded-lg border bg-card px-3 py-2 text-base'}>
         <span className="sr-only">{mine ? 'You said:' : 'Assistant said:'}</span>
         {mine ? (
           <span className="flex items-start gap-1.5"><User className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />{content}</span>
@@ -137,15 +137,15 @@ export function ChatPane({ size, question, names }: { size: string; question: Qu
   return (
     <AssistantRuntimeProvider runtime={runtime}>
       <ThreadPrimitive.Root className="flex min-h-0 flex-1 flex-col">
-        <p className="m-0 border-b px-4 py-2 text-xs text-muted-foreground">
+        <p className="m-0 border-b px-4 py-2 text-sm text-muted-foreground">
           Asking as {who(question.viewer, names)} at {istStamp(question.at)}. The conversation lives in this page only.
         </p>
         <ThreadPrimitive.Viewport className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4" aria-live="polite">
           <ThreadPrimitive.Empty>
             <div className="flex flex-col gap-2">
-              <p className="m-0 text-sm text-muted-foreground">Ask about this stop. Try one of these.</p>
+              <p className="m-0 text-base text-muted-foreground">Ask about this stop. Try one of these.</p>
               {SUGGESTIONS.map((s) => (
-                <ThreadPrimitive.Suggestion key={s} prompt={s} send className="rounded-lg border bg-card px-3 py-2 text-left text-sm hover:bg-accent hover:text-accent-foreground">
+                <ThreadPrimitive.Suggestion key={s} prompt={s} send className="rounded-lg border bg-card px-3 py-2 text-left text-base hover:bg-accent hover:text-accent-foreground">
                   {s}
                 </ThreadPrimitive.Suggestion>
               ))}
@@ -166,7 +166,7 @@ export function ChatPane({ size, question, names }: { size: string; question: Qu
             placeholder="Ask about this stop"
             maxLength={2000}
             rows={2}
-            className="min-h-[2.75rem] w-full min-w-0 resize-none rounded-md border bg-card px-3 py-2 text-sm placeholder:text-muted-foreground"
+            className="min-h-[2.75rem] w-full min-w-0 resize-none rounded-md border bg-card px-3 py-2 text-base placeholder:text-muted-foreground"
           />
           <ComposerPrimitive.Send aria-label="Send" className="inline-flex size-10 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground hover:bg-primary/90 disabled:opacity-50">
             <SendHorizontal className="size-4" aria-hidden="true" />

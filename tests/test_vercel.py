@@ -111,6 +111,38 @@ class Hosted(unittest.TestCase):
             self.assertEqual((status, rows[0]['id'].startswith('x')), (200, True))
             self.assertEqual(call('/chat', 'POST', {'size': '1000', 'question': QUESTION, 'message': 'Hi'})[0], 401)
 
+    def test_timeline_needs_the_key_and_shows_the_as_of_view(self) -> None:
+        body = {'size': '1000', 'question': QUESTION}
+        self.assertEqual(call('/timeline', 'POST', body, {'X-Renewal-Key': KEY})[0], 403)
+        with mock.patch.dict(os.environ, {'RENEWAL_CHAT_KEY': KEY}):
+            self.assertEqual(call('/timeline', 'POST', body)[0], 401)
+            self.assertEqual(call('/timeline', 'POST', body, {'X-Renewal-Key': 'wrong'})[0], 401)
+            self.assertEqual(call('/timeline', 'POST', {'size': '1000', 'question': 5}, {'X-Renewal-Key': KEY})[0], 400)
+            status, out, _ = call('/timeline', 'POST', body, {'X-Renewal-Key': KEY})
+            _, late, _ = call('/timeline', 'POST', dict(body, question='x708fb3f590a1'), {'X-Renewal-Key': KEY})
+            _, hidden, _ = call('/timeline', 'POST', dict(body, question='x1c2d4486a21a'), {'X-Renewal-Key': KEY})
+        self.assertEqual(status, 200)
+        self.assertEqual(set(out['records'][0]), {'id', 'table', 'lane', 'at', 'kind', 'summary', 'visible', 'why'})
+        self.assertEqual({r['lane'] for r in out['records']}, {'supplier', 'approvals', 'followup', 'reminders'})
+        self.assertEqual(out['records'], sorted(out['records'], key=lambda r: r['at']))
+        self.assertGreaterEqual(out['count'], len(out['records']))
+        future = {r['id'] for r in out['records'] if r['why'] == 'future'}
+        self.assertIn('x130512d1091d', future)
+        self.assertEqual({r['id'] for r in late['records'] if r['why'] == 'future'}, {'xaea2bfbc0ab2'})
+        self.assertTrue(all(r['why'] == 'access' and not r['visible'] for r in hidden['records']))
+        self.assertEqual((out['markers']['promise_due'], out['markers']['cutoff']), ('2026-12-14T15:30+05:30', '2026-12-14T17:00+05:30'))
+        stops = out['markers']['stops']
+        self.assertEqual([s['at'][11:] for s in stops], ['16:12+05:30', '16:12+05:30', '16:24+05:30', '16:36+05:30', '16:43+05:30', '16:48+05:30', '17:01+05:30'])
+        self.assertEqual({s['id']: s['allowed'] for s in stops}['x1c2d4486a21a'], False)
+        self.assertEqual(next(s['name'] for s in stops if s['id'] == QUESTION), 'Leena Das')
+
+    def test_tasks_carry_lot_desk_city_and_outcome(self) -> None:
+        _, tasks, _ = call('/tasks', QUERY_STRING='size=1000')
+        found = next(t for t in tasks if t['id'] == 'x79d7179279ab')
+        self.assertEqual((found['lot'], found['desk'], found['city']), ('PN-N12', 'pune.nights@copperleaf.example', 'Pune'))
+        self.assertEqual(found['outcome'], {'reserved': True, 'state': 'late', 'action': 'closed'})
+        self.assertTrue(all(set(t['outcome']) == {'reserved', 'state', 'action'} for t in tasks))
+
     def test_event_is_always_off(self) -> None:
         with mock.patch.dict(os.environ, {'RENEWAL_EVENT_TOKEN': 'secret'}):
             status, _, _ = call('/event', 'POST', {'size': '1000', 'table': 'chat', 'record': {}}, {'Authorization': 'Bearer secret'})

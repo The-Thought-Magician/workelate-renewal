@@ -92,12 +92,19 @@
   }
   html {
     color-scheme: light;
+    background: var(--background);
+    font-size: 17px;
+  }
+  @media (min-width: 1600px) {
+    html {
+      font-size: 18px;
+    }
   }
   html.dark {
     color-scheme: dark;
   }
   body {
-    @apply bg-background text-foreground font-sans text-[15px] leading-6 antialiased;
+    @apply bg-background text-foreground font-sans text-base leading-relaxed antialiased;
     overflow-wrap: anywhere;
   }
   :focus-visible {
@@ -125,6 +132,18 @@
 .anim-sheet[data-state='closed'] { animation: sheet-out 0.15s ease-in; }
 .anim-fade[data-state='open'] { animation: fade-in 0.2s ease-out; }
 .anim-fade[data-state='closed'] { animation: fade-out 0.15s ease-in; }
+
+@keyframes pop {
+  0% { transform: scale(1); box-shadow: 0 0 0 0 var(--ring); }
+  40% { transform: scale(1.35); box-shadow: 0 0 0 8px transparent; }
+  100% { transform: scale(1); }
+}
+@keyframes rise {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.anim-pop { animation: pop 0.9s ease-out; }
+.anim-rise { animation: rise 0.45s ease-out both; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {

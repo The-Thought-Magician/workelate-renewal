@@ -1,4 +1,4 @@
-import { GROUPS, type Answer, type Claim, type Group, type Question, type Rejected } from './types';
+import { GROUPS, type Answer, type Group, type Question, type Rejected } from './types';
 import { flatten, humanTimes, inr, istClock, istStamp, percent } from './format';
 
 export type Seg = string | { id: string } | { person: string };
@@ -255,30 +255,6 @@ export function priorStop(stops: Question[], answers: Map<string, Answer>, id: s
   return tied.filter((s) => hasAccess(answers.get(s.id))).at(-1) ?? tied.at(-1);
 }
 
-export type ChargeBar = { name: string; value: number };
-export type ClaimBar = { name: string; percent: number; supplier: boolean; ids: string[]; relation: Claim['relation'] };
-
-export function chargesOf(a: Answer): ChargeBar[] {
-  const bars: ChargeBar[] = [];
-  if (a.agreement) {
-    bars.push({ name: 'Original', value: Number(a.agreement.original) }, { name: 'Current', value: Number(a.agreement.current) });
-  }
-  if (a.price) bars.push({ name: 'Offer', value: Number(a.price.annual) }, { name: 'Year one', value: Number(a.price.year_one) });
-  return bars;
-}
-
-/** One bar per distinct claimed percentage and sender kind. */
-export function claimBars(claims: Claim[]): ClaimBar[] {
-  const groups = new Map<string, ClaimBar>();
-  for (const c of claims) {
-    const key = `${c.from_supplier}:${c.percent}`;
-    const hit = groups.get(key);
-    if (hit) hit.ids.push(c.id);
-    else groups.set(key, { name: `${c.percent}% ${c.from_supplier ? 'supplier' : 'other'}`, percent: c.percent, supplier: c.from_supplier, ids: [c.id], relation: c.relation });
-  }
-  return [...groups.values()];
-}
-
 export type Verdict = { tone: 'good' | 'bad' | 'warn'; head: string; rest: Line };
 
 /** One line that answers the question: reserved or not, who must act, by when. */
@@ -306,24 +282,6 @@ export function verdictOf(a: Answer): Verdict {
     default:
       return { tone: 'bad', head: 'Not reserved.', rest: [owner, ` owns the follow-up; the cut-off is ${by}.`] };
   }
-}
-
-export type ClaimRow = { key: string; by: string; percent: number; supplier: boolean; table: string; ids: string[]; reasons: string[]; relation: Claim['relation']; real: number };
-
-/** Claims with the same sender and percentage, merged into one row. */
-export function claimRows(claims: Claim[]): ClaimRow[] {
-  const rows = new Map<string, ClaimRow>();
-  for (const c of claims) {
-    const key = `${c.by}|${c.percent}`;
-    const hit = rows.get(key);
-    if (hit) {
-      hit.ids.push(c.id);
-      if (c.reason && !hit.reasons.includes(c.reason)) hit.reasons.push(c.reason);
-    } else {
-      rows.set(key, { key, by: c.by, percent: c.percent, supplier: c.from_supplier, table: c.table, ids: [c.id], reasons: c.reason ? [c.reason] : [], relation: c.relation, real: c.computed_percent });
-    }
-  }
-  return [...rows.values()];
 }
 
 const TABLE_WORD: Record<string, [string, string]> = {
