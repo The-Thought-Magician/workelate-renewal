@@ -1,6 +1,7 @@
 # Memory optimisation research
 
-Scope: `python3 run.py <folder>` (batch) and the planned long-lived stdlib server.
+Scope: `python3 run.py <folder>` (batch) and the long-lived stdlib server.
+This is a measurement snapshot; partition-at-a-time loading from a byte-offset index (`renewal/index.py`) and the capped caches it recommends are now built, and the numbers in SUBMISSION.md are the current ones.
 Engine measured at main commit `0627698` (with `renewal/text.py`).
 Python 3.14, Linux, standard library only, code must stay 3.9-compatible.
 Peak RSS is `/usr/bin/time -v` "Maximum resident set size", median of 5 runs.
@@ -198,7 +199,7 @@ Findings:
 |---|---|---|
 | Unbounded `lru_cache(maxsize=None)` in `renewal/text.py` (`charges`, `source_terms`) | 864 + 200 entries and 0.84 MiB live after one 10k pass; keys hold the full text strings, so it grows with every new document in a server and never shrinks | set `maxsize` to a few thousand, or call `cache_clear()` after each partition is answered; this is the only unbounded cache found in the engine |
 | Answer cache as one JSON file loaded whole (`--cache`) | `answers.json` 0.79 MiB on disk; `json.loads` of it holds 2.7 MiB live and peaks 3.6 MiB; one partition entry is 4.2 KB on disk and 16 KB live | one file per partition (`<org>_<room>.json`), read on demand into the capped LRU |
-| Model-explanation cache | not measured (no model client in this tree) | same rule: per-partition file on disk plus an LRU with a size cap, never one dict that grows |
+| Model-explanation cache | not measured at this commit (no model client in this tree then; `renewal/llm.py` now holds an LRU plus a disk cache for Gemini 3.1 Flash-Lite explanations) | same rule: per-partition file on disk plus an LRU with a size cap, never one dict that grows |
 | Per-IP rate-limit state | plain dict, 100,000 IPs: 17.8 MiB; `OrderedDict` capped at 4,096 entries with oldest-first eviction: 1.0 MiB | cap the dict and evict by oldest, store only (last time, count), expire entries older than the window |
 | Long text (document text, mail body, chat text) | 1.6 MiB as str objects at 10k (0.96 + 0.49 + 0.17) | already out of memory in the partitioned design (rows are parsed per partition, then dropped); for evidence requests, read the line by its stored offset; storing only extracted terms would save at most 1.6 MiB and bakes engine knowledge into the loader, so it is not recommended |
 | Loading only the requested company size | at one size the offset index is 1.4 MiB over floor at 1k and 4.5 MiB at 10k (lazy) | key everything by data folder and build the index on first request for that folder; never preload both sizes, and cap the number of resident indexes |
