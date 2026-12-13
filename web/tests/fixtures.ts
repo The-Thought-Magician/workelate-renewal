@@ -38,7 +38,14 @@ function answer(owner: string, ownerName: string, handoff: string | null): Answe
       supplier_hold: null,
       note: null,
     },
-    people: { xaa10b75e30fd: 'Leena Das', [owner]: ownerName },
+    people: { xaa10b75e30fd: 'Leena Das', [owner]: ownerName, x39d0d89b2229: 'Vikram Shah', xfc80735f88ac: 'Neha Iyer' },
+    approval_detail: {
+      max_bps: 600,
+      year_one_limit: 5800000,
+      quote_revision: 2,
+      vp: { by: 'x39d0d89b2229', name: 'Vikram Shah', decision: 'hold' },
+      finance: { by: 'xfc80735f88ac', name: 'Neha Iyer', decision: 'cleared' },
+    },
     evidence: {
       support: { agreement: ['xe0bab9171b00'], price: ['xd45d4a1e193d', 'x644f190f879f'], approval: ['xd08f8b22adbc'], followup: ['x79d7179279ab'], next: ['x414554e45b39'] },
       rejected: { agreement: [{ id: 'x45b57d793395', table: 'documents', reason: 'other parent' }], price: [], approval: [], followup: [], next: [] },

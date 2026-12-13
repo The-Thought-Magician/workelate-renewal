@@ -21,6 +21,14 @@ export type Claim = {
   reason: string | null;
 };
 export type Draft = { kind: string; to: string; subject: string; text: string; leak_check?: { clean: boolean; found: string[] } };
+export type Vote = { by: string; name: string | null; decision: string };
+export type ApprovalDetail = {
+  max_bps: number | null;
+  year_one_limit: number | null;
+  quote_revision: number | string | null;
+  vp: Vote | null;
+  finance: Vote | null;
+};
 export const GROUPS = ['agreement', 'price', 'approval', 'followup', 'next'] as const;
 export type Group = (typeof GROUPS)[number];
 export type Answer = {
@@ -32,6 +40,7 @@ export type Answer = {
   next: Record<string, unknown> | null;
   drafts: { reminder: Draft | null; supplier_hold: Draft | null; note: string | null } | null;
   people?: Record<string, string>;
+  approval_detail?: ApprovalDetail | null;
   evidence: { support: Record<string, string[]>; rejected: Record<string, Rejected[]>; claims: Claim[] } | null;
 };
 export type ChatReply = {

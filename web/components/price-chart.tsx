@@ -75,7 +75,19 @@ export function PriceChart({ answer }: { answer: Answer }) {
                   {claims.map((c) => (
                     <Cell key={c.name} fill={c.supplier ? 'var(--color-supplier)' : 'var(--color-other)'} />
                   ))}
-                  <LabelList dataKey="percent" position="right" formatter={(v: unknown) => `${v}%`} fill="var(--foreground)" style={{ whiteSpace: 'nowrap' }} />
+                  <LabelList
+                    dataKey="percent"
+                    content={(props) => {
+                      const { x, y, height, index } = props;
+                      const bar = typeof index === 'number' ? claims[index] : undefined;
+                      if (!bar) return null;
+                      return (
+                        <text x={Number(x) + 8} y={Number(y) + Number(height) / 2} dominantBaseline="central" fontSize={12} fontWeight={600} fill={bar.supplier ? 'var(--primary-foreground)' : 'var(--foreground)'} style={{ whiteSpace: 'nowrap' }}>
+                          {bar.percent}%
+                        </text>
+                      );
+                    }}
+                  />
                 </Bar>
               </BarChart>
             </ChartContainer>

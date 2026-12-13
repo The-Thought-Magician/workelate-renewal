@@ -79,6 +79,18 @@ describe('one stop', () => {
     expect(rows).toContain('Other sender4.5%lower than the real 10%');
   });
 
+  it('words the approvals with limits, signers and decisions', async () => {
+    page();
+    await ready();
+    const card = within(screen.getByRole('region', { name: 'Approvals' }));
+    expect(card.getByText(/: increase limit 6%, year-one limit INR 58,00,000\./)).toBeInTheDocument();
+    expect(card.getByText(/\(revision 2\) is over a limit\./)).toBeInTheDocument();
+    expect(card.getByText('Vikram Shah')).toBeInTheDocument();
+    expect(card.getByText(/said "hold" on sign-off/)).toBeInTheDocument();
+    expect(card.getByText('Neha Iyer')).toBeInTheDocument();
+    expect(card.getByText(/said "cleared" on sign-off/)).toBeInTheDocument();
+  });
+
   it('merges equal claims from one sender and shows the reason', async () => {
     page();
     await ready();

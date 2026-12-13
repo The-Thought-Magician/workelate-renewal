@@ -168,13 +168,20 @@ function approvals(a: Answer): CardData {
   if (!ap.policy) {
     lines.push(['No room policy is on record.']);
   } else {
-    lines.push(['Policy ', { id: str(ap.policy) }, '.']);
+    const d = a.approval_detail;
+    const limits =
+      d && d.max_bps !== null && d.year_one_limit !== null ? `: increase limit ${percent(d.max_bps)}, year-one limit INR ${inr(d.year_one_limit)}.` : '.';
+    lines.push(['Policy ', { id: str(ap.policy) }, limits]);
     if (!a.price) {
       lines.push(['No quote to approve.']);
     } else {
-      lines.push(['Quote ', { id: str(a.price.quote) }, ap.over_limit ? ' is over a limit.' : ' is within the limits.']);
-      lines.push(['VP: ', ap.vp ? { id: str(ap.vp) } : 'no sign-off on this quote']);
-      lines.push(['Finance: ', ap.finance ? { id: str(ap.finance) } : 'no sign-off on this quote']);
+      const revision = d?.quote_revision !== null && d?.quote_revision !== undefined ? ` (revision ${d.quote_revision})` : '';
+      lines.push(['Quote ', { id: str(a.price.quote) }, `${revision}${ap.over_limit ? ' is over a limit.' : ' is within the limits.'}`]);
+      for (const [label, key, vote] of [['VP', 'vp', d?.vp], ['Finance', 'finance', d?.finance]] as const) {
+        if (!ap[key]) lines.push([`${label}: no sign-off on this quote.`]);
+        else if (vote) lines.push([`${label} `, { person: vote.by }, ` said "${vote.decision}" on sign-off `, { id: str(ap[key]) }, '.']);
+        else lines.push([`${label}: sign-off `, { id: str(ap[key]) }, '.']);
+      }
       lines.push([`Cleared for this quote: ${ap.cleared ? 'yes' : 'no'}.`]);
     }
   }
