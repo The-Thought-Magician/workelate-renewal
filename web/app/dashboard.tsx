@@ -38,6 +38,7 @@ export default function Dashboard() {
   const [chatOpen, setChatOpen] = useState(false);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const asked = useRef(new Set<string>());
+  const askedTimeline = useRef(new Set<string>());
   const reduced = useReducedMotion();
 
   useEffect(() => {
@@ -52,6 +53,7 @@ export default function Dashboard() {
     setTimelines(new Map());
     setFailures(new Map());
     asked.current.clear();
+    askedTimeline.current.clear();
     getJson<TaskSummary[]>(`/api/tasks?size=${size}`, abort.signal)
       .then((list) => setSummaries(Array.isArray(list) ? list : []))
       .catch(() => !abort.signal.aborted && setSummaries([]));
@@ -100,11 +102,19 @@ export default function Dashboard() {
       postJson<Answer>('/api/answer', { size, question: s.id })
         .then((a) => setAnswers((m) => new Map(m).set(s.id, a)))
         .catch((e: Error) => setFailures((m) => new Map(m).set(s.id, e.message)));
-      postJson<TimelineData>('/api/timeline', { size, question: s.id })
-        .then((t) => setTimelines((m) => new Map(m).set(s.id, t)))
-        .catch(() => undefined);
     }
   }, [stopRows, size]);
+
+  useEffect(() => {
+    const at = stopRows.findIndex((s) => s.id === qid);
+    for (const s of [stopRows[at], stopRows[at - 1], stopRows[at + 1]]) {
+      if (!s || askedTimeline.current.has(s.id)) continue;
+      askedTimeline.current.add(s.id);
+      postJson<TimelineData>('/api/timeline', { size, question: s.id })
+        .then((t) => setTimelines((m) => new Map(m).set(s.id, t)))
+        .catch(() => askedTimeline.current.delete(s.id));
+    }
+  }, [stopRows, qid, size]);
 
   const names = useMemo(() => namesFrom(answers.values(), questions ?? []), [answers, questions]);
   const question = stopRows.find((s) => s.id === qid);

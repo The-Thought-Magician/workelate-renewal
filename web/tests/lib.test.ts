@@ -59,9 +59,9 @@ describe('timeline helpers', () => {
 
   it('fits the axis around the promise, the stops and the cut-off', () => {
     const axis = axisOf(stops, '2026-12-14T15:30+05:30', '2026-12-14T17:00+05:30');
-    expect(new Date(axis.start).toISOString()).toBe('2026-12-14T06:30:00.000Z');
+    expect(new Date(axis.start).toISOString()).toBe('2026-12-14T07:30:00.000Z');
     expect(new Date(axis.end).toISOString()).toBe('2026-12-14T12:00:00.000Z');
-    expect(axis.ticks).toHaveLength(6);
+    expect(axis.ticks).toHaveLength(5);
   });
 
   it('puts crowded items into extra rows', () => {

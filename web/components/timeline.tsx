@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Bell, ChevronLeft, ChevronRight, EyeOff, FileText, KeyRound, ListChecks, Lock, Mail, MessageSquare, Pause, Play, ScrollText, Stamp, UserRoundCheck, type LucideIcon } from 'lucide-react';
 import { useOpenRecord } from '@/components/record';
 import { useReducedMotion, useWidth } from '@/components/use-motion';
@@ -40,8 +40,8 @@ const STANDING_WORD: Record<Standing, string> = {
 };
 const DOT = 28;
 const ROW = 32;
-const STOP_W = 88;
-const STOP_H = 58;
+const STOP_W = 84;
+const STOP_H = 54;
 const HATCH = 'repeating-linear-gradient(135deg, transparent 0 3px, var(--border) 3px 5px)';
 
 function dotStyle(s: Standing): string {
@@ -76,6 +76,7 @@ type Props = {
 export function Timeline({ records, viewed, fresh, stops, selected, promise, cutoff, names, count, playing, onSelect, onStep, onPlay }: Props) {
   const axis = axisOf(stops, promise, cutoff);
   const track = useRef<HTMLDivElement>(null);
+  const band = useRef<HTMLDivElement>(null);
   const width = useWidth(track, 880);
   const reduced = useReducedMotion();
   const open = useOpenRecord();
@@ -88,6 +89,13 @@ export function Timeline({ records, viewed, fresh, stops, selected, promise, cut
     width,
     STOP_W + 6,
   );
+  const selectedAt = current ? pct(ms(current.at), axis) : null;
+  useEffect(() => {
+    const el = band.current;
+    if (!el || selectedAt === null) return;
+    const left = 112 + (selectedAt / 100) * (el.scrollWidth - 112) - el.clientWidth / 2;
+    el.scrollTo({ left: Math.max(left, 0), behavior: reduced ? 'auto' : 'smooth' });
+  }, [selectedAt, reduced]);
   const outside = records.filter((r) => ms(r.at) < axis.start || ms(r.at) > axis.end).length;
 
   return (
@@ -108,7 +116,7 @@ export function Timeline({ records, viewed, fresh, stops, selected, promise, cut
         </div>
       </div>
 
-      <div className="overflow-x-auto overflow-y-visible pb-2" data-testid="timeline-scroll">
+      <div ref={band} className="overflow-x-auto overflow-y-visible pb-2" data-testid="timeline-scroll">
         <div className="relative min-w-[60rem]">
           <div className="flex">
             <div className="sticky left-0 z-20 w-28 shrink-0 bg-card" />
@@ -116,7 +124,7 @@ export function Timeline({ records, viewed, fresh, stops, selected, promise, cut
               <Marker axis={axis} at={promise} label="Promise due" />
               <Marker axis={axis} at={cutoff} label="Cut-off" />
               {axis.ticks.map((t) => (
-                <span key={t} className="absolute bottom-0 -translate-x-1/2 text-sm tabular-nums text-muted-foreground" style={{ left: `${pct(t, axis)}%` }}>
+                <span key={t} className={cn('absolute bottom-0 text-sm tabular-nums text-muted-foreground', t === axis.start ? 'pl-1' : '-translate-x-1/2')} style={{ left: `${pct(t, axis)}%` }}>
                   {tickLabel(t)}
                 </span>
               ))}
@@ -148,7 +156,7 @@ export function Timeline({ records, viewed, fresh, stops, selected, promise, cut
                       <span className="text-lg font-semibold tabular-nums">{istClock(s.at)}</span>
                       <span className="flex max-w-full items-center gap-1 text-xs">
                         {!s.allowed ? <Lock className="size-3 shrink-0" aria-hidden="true" /> : null}
-                        <span className="truncate">{s.name ?? names.get(s.viewer) ?? 'Unknown'}</span>
+                        <span className="truncate">{(s.name ?? names.get(s.viewer) ?? 'Unknown').split(' ')[0]}</span>
                       </span>
                     </button>
                   );

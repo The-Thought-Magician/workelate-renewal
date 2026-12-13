@@ -12,14 +12,14 @@ const ceilTo = (t: number, unit: number): number => Math.ceil((t + IST_OFFSET) /
 
 export type Axis = { start: number; end: number; ticks: number[] };
 
-/** Window from three hours before the first stop or promise to a quarter hour after the last stop or cut-off, on the hour and half hour. */
+/** Window from two hours before the first stop or promise to a quarter hour after the last stop or cut-off, on the hour and half hour. */
 export function axisOf(stops: readonly TimelineStop[], promise: string | null, cutoff: string | null): Axis {
   const times = stops.map((s) => ms(s.at));
   const early = [...times, ...(promise ? [ms(promise)] : [])];
   const late = [...times, ...(cutoff ? [ms(cutoff)] : [])];
   const first = early.length ? Math.min(...early) : Date.now();
   const last = late.length ? Math.max(...late) : first;
-  const start = floorTo(first - 3 * HOUR, HOUR);
+  const start = floorTo(first - 2 * HOUR, HOUR);
   const end = Math.max(ceilTo(last + HOUR / 4, HALF), start + 2 * HOUR);
   const ticks: number[] = [];
   for (let t = start; t <= end; t += HOUR) ticks.push(t);

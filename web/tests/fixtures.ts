@@ -90,7 +90,7 @@ const rec = (id: string, table: string, lane: TimelineRecord['lane'], at: string
 
 const RECORDS: TimelineRecord[] = [
   rec('xa00000000001', 'documents', 'supplier', '2026-08-09T14:40+05:30', 'agreement', 'agreement, signed, Pune / Copperleaf Coaches / Night shift renewal SIGNED'),
-  rec('xa00000000002', 'mail', 'supplier', '2026-12-14T12:55+05:30', 'received', 'Received mail from kavya.rao@copperleaf.example, "Night shift renewal", 12:55'),
+  rec('xa00000000002', 'mail', 'supplier', '2026-12-14T13:40+05:30', 'received', 'Received mail from kavya.rao@copperleaf.example, "Night shift renewal", 13:40'),
   rec('xa00000000003', 'reminders', 'reminders', '2026-12-14T15:02+05:30', 'open', 'Reminder for Arjun Mehta, due 15:15, open'),
   rec('xa00000000004', 'chat', 'approvals', '2026-12-14T15:42+05:30', 'chat', 'Vikram Shah: "This is getting expensive. Keep those buses available.", 15:42'),
   rec('xa00000000005', 'signoffs', 'approvals', '2026-12-14T15:59+05:30', 'cleared', 'Neha Iyer said "cleared", 15:59'),

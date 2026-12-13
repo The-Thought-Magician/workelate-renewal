@@ -121,7 +121,7 @@ export function ClaimsAxis({ answer }: { answer: Answer }) {
       </ul>
       <div className="relative h-6 lg:ml-[calc(11rem+1.25rem)] lg:mr-[calc(22rem+1.25rem)]" aria-hidden="true">
         {ticks.map((t) => (
-          <span key={t} className="absolute -translate-x-1/2 text-sm tabular-nums text-muted-foreground" style={{ left: x(t) }}>{t}%</span>
+          <span key={t} className={cn('absolute whitespace-nowrap text-sm tabular-nums text-muted-foreground', t === max ? '-translate-x-full' : t === 0 ? '' : '-translate-x-1/2')} style={{ left: x(t) }}>{t}%</span>
         ))}
       </div>
     </div>
