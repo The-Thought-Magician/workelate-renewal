@@ -448,6 +448,13 @@ function Chat({ size, question }: { size: string; question: Question }) {
                 {t.reply.guard.length ? `Guard: ${t.reply.guard.join('; ')}.` : 'No guard reasons.'}
               </p>
             ) : null}
+            {t.reply?.blocked ? (
+              <details>
+                <summary>Blocked model reply</summary>
+                <p className="muted">Unchecked text the guard stopped: {t.reply.guard.join('; ')}.</p>
+                <p>{t.reply.blocked}</p>
+              </details>
+            ) : null}
           </div>
         ))}
       </div>

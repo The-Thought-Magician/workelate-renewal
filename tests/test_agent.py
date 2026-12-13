@@ -232,6 +232,21 @@ class FactTests(Scratch):
         self.assertTrue(guard.guard('%s owns this.' % stranger, self.results)[1])
         self.assertTrue(guard.guard('%s owns this.' % stranger, self.results, 'Does %s own it?' % stranger, names)[1])
 
+    def test_the_owner_acts_and_a_signer_may_hold_the_word_cleared(self) -> None:
+        for text in (
+                'No, the buses are not reserved yet. Arjun Mehta (x3a55a8c76652) needs to send the written HOLD request to pune.nights@copperleaf.example '
+                'before the 14 Dec 17:00 IST cut-off. The supplier\'s 8% leaves out the mandatory Dispatch line; the real rise is 10% (1000 bps), '
+                'INR 5,28,000 a year over the current INR 52,80,000. Vikram Shah (x39d0d89b2229) said hold, so the price is not cleared.',
+                "Not yet. Arjun Mehta's promise was due at 14 Dec 15:30 IST and is overdue.",
+                'Arjun Mehta (x3a55a8c76652) should request a capacity-only hold now and keep the price decision separate.',
+                'Neha Iyer (xfc80735f88ac) cleared it for finance, but Vikram Shah (x39d0d89b2229) said hold.'):
+            ok, why = self.shown(text)
+            self.assertTrue(ok, why)
+        for text in ('Vikram Shah owns the follow-up.', 'The buses are reserved.', 'Neha Iyer needs to send the HOLD request.',
+                     'The price is cleared.', 'The hold request x414554e45b39 is overdue.',
+                     'The price has increased from 4,800,000 to 5,280,000, which is a total increase of 528,000.'):
+            self.assertFalse(self.shown(text)[0], text)
+
     def test_a_figure_with_the_wrong_label_is_rejected(self) -> None:
         self.assertFalse(self.shown('The current charge is INR 58,08,000.')[0])
         self.assertTrue(self.shown('The current charge is INR 52,80,000.')[0])
@@ -445,6 +460,7 @@ class ServerTests(Scratch):
         self.assertEqual(status, 200)
         self.assertTrue(out['model_used'])
         self.assertEqual(out['text'], self.reply)
+        self.assertIsNone(out['blocked'])
         self.assertEqual(out['evidence'], ['x644f190f879f'])
         self.assertEqual(out['session']['questions'], ['What changed?'])
         _, second = self.post('/chat', self.chat_body(session=out['session'], message='And now?'))
@@ -475,6 +491,7 @@ class ServerTests(Scratch):
         self.assertFalse(out['model_used'])
         self.assertIn('Current annual charge: INR 52,80,000', out['text'])
         self.assertTrue(out['guard'])
+        self.assertEqual(out['blocked'], self.reply)
 
     def test_model_failure_and_daily_cap_give_templates(self) -> None:
         def broken(prompt: str):
