@@ -137,10 +137,10 @@ def record_of(ctx: Ctx, table: str, record_id: Optional[str]) -> Optional[Dict[s
     return next((r for r in seen(ctx.live_view(), table) if r['id'] == record_id), None)
 
 
-def staff_names(ctx: Ctx) -> Result:
+def staff_names(ctx: Ctx) -> List[str]:
     """Every staff name of the org, for the guard to reject a name no fact line gives."""
     rows = ctx.state.index.rows('staff', (ctx.org, None))
-    return {'ok': True, 'names': sorted({r['name'] for r in rows if r.get('name')})}
+    return sorted({r['name'] for r in rows if r.get('name')})
 
 
 def agreement(ctx: Ctx) -> Result:
@@ -248,8 +248,6 @@ def call(ctx: Ctx, name: str, record_id: Optional[str] = None) -> Result:
 def run_all(ctx: Ctx, record_ids: List[str]) -> Dict[str, Result]:
     """The results a chat turn passes to the model: every tool once, evidence for each asked record."""
     out = {name: call(ctx, name) for name in TOOLS if name != 'evidence'}
-    if ctx.allowed:
-        out['staff'] = staff_names(ctx)
     for rid in record_ids:
         out['evidence:' + rid] = evidence(ctx, rid)
     return out
