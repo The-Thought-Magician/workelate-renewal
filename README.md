@@ -3,17 +3,25 @@
 An assistant for the WorkElate challenge "Are the 12 buses booked?".
 It answers time-stamped procurement questions from JSONL event logs and explains each answer with record IDs.
 
-The agent is not built yet.
-This repo holds the challenge kit, the design and the research behind it.
+The agent reads the event logs through one read path, computes the five answer groups in code, and writes a JSONL answer file that the challenge checker accepts.
+A chat route can also explain an answer in words with a model; every figure, record ID and person name in that text is checked against the computed facts, and a failing text is replaced by the plain facts.
+Tests pass on Python 3.9, 3.12 and 3.14.
 
 ## Layout
 
 | Path | What it holds |
 | --- | --- |
+| `run.py` | Prints one JSON answer per question for a data folder. |
+| `demo.py` | Shows one answer, one task replay or one live event as readable text. |
+| `server.py` | The local JSON server: `/answer`, `/chat`, `/event` and `/questions`. |
+| `bench.py` | Fills the timing table on this machine. |
+| `renewal/` | The agent code: loading and indexing, the rules, evidence, tools, fact lines, the guard and the model call. |
+| `api/` | The Vercel Python function that serves the same routes. |
+| `web/` | The Next.js page that talks to the API. |
+| `tests/` | The unit tests. |
+| `out/` | The committed outputs: `pilot.jsonl` for 1,000 people and `rollout.jsonl` for 10,000. |
+| `docs/` | The architecture diagram, the plan page and the memory research. |
 | `challenge/` | The participant kit, unchanged: story, case file, data guide, starter, checker and data for 1,000 and 10,000 people. |
-| `docs/architecture/` | The architecture diagram. `architecture.py` draws `architecture.html`; the PNG is exported from it. |
-| `docs/plan/` | The plan page published as an artifact, with its copy of the diagram. |
-| `docs/research/agent-memory.md` | Which memory design the agent should use, with the four research notes it draws on in `agent-memory-notes/`. |
 
 ## Run
 

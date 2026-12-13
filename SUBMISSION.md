@@ -127,4 +127,4 @@ A staff record has no room, so a staff change re-answers every partition of its 
   Wording far outside those lists is reported on the error stream rather than guessed.
 - Price review stays with a person: the assistant only shows approved figures and never agrees to a price.
 - Model explanations are checked against the computed facts before they are shown, and fall back to plain facts when the check fails.
-- The code avoids syntax newer than 3.9, but it was run only on Python 3.14 here.
+- The tests and both outputs were checked on Python 3.9, 3.12 and 3.14.
