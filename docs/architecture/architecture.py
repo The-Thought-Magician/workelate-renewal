@@ -133,12 +133,12 @@ nodes = [
     ("jsonl", 1090, ROW1, 190, "focal", "GRADED", "Answer file", "605/605 · 6005/6005", "20/20 both sizes · cost 0"),
     ("tools", 310, ROW2, BOX_W, "backend", "CODE", "Read-only tools", "over the as-of View", "viewer and clock in, IDs out"),
     ("facts", 580, ROW2, BOX_W, "backend", "CODE", "Fact lines", "labelled, reserved first", "names, approvals, claims"),
-    ("gemini", 850, ROW2, BOX_W, "backend", "LLM", "Gemini 3.1 Flash-Lite", "words only, via REST", "cached · cost log · daily cap"),
+    ("gemini", 850, ROW2, BOX_W, "backend", "LLM", "Gemini 3.1 Flash-Lite", "chat, or --agent tool", "REST or Batch · daily cap"),
     ("guard", 1090, ROW2, 190, "guard", "GUARD", "Answer guard", "figures, IDs, names, yes/no", "fails: fact lines, blocked"),
 ]
 body = []
 body.append(zone(20, ROW1 - 36, 1280, BOX_H + 52, "GRADED PATH · NO MODEL · PYTHON STANDARD LIBRARY"))
-body.append(zone(290, ROW2 - 36, 1010, BOX_H + 52, "EXPLANATION PATH · CHAT ONLY · TEMPLATE DRAFTS, SIMULATION ONLY", right=True))
+body.append(zone(290, ROW2 - 36, 1010, BOX_H + 52, "EXPLANATION PATH · CHAT AND --AGENT · DRAFTS ARE SIMULATIONS", right=True))
 body.append(path(f"M250,{r1} H306", ACCENT, "arrow-accent", width=1.6))
 body.append(path(f"M520,{r1} H576", ACCENT, "arrow-accent", width=1.6))
 body.append(path(f"M790,{r1} H846", ACCENT, "arrow-accent", width=1.6))
@@ -166,6 +166,7 @@ page(
     "Architecture · WorkElate Renewal",
     "The folder is read through a byte-offset index into an as-of View and a rule engine writes the graded file with no model. "
     "For chat, read-only tools over the View feed fact lines to Gemini 3.1 Flash-Lite, and an answer guard checks the text. "
+    "With --agent, Gemini calls one answer tool per question and the graded lines still come from the code: 20/20 for USD 0.04. "
     "Live events go to an overlay folder, never the input.",
     body,
 )

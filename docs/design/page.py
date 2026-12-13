@@ -70,12 +70,15 @@ CHANGES = [
     ["Model output", "Shown as written", "Guard checks it, else plain facts"],
     ["Drafts", "Could be sent", "Templates and simulations, never sent"],
     ["Hosting", "One open service", "Password view calls the API with the key"],
+    ["Agent mode", "Model writes the answer", "Model calls one answer tool, code writes it"],
 ]
 RESULTS = (["People", "Approach", "Seconds", "Peak MiB", "After one update", "Checker"], [
     ["1,000", "Full scan", "0.07", "15.8", "0.07 s, full re-run", "20/20"],
     ["1,000", "Indexed", "0.05", "13.1", "0.04 s cold, 0.0013 s warm", "20/20"],
     ["10,000", "Full scan", "4.22", "45.1", "4.30 s, full re-run", "20/20"],
     ["10,000", "Indexed", "0.27", "16.4", "0.11 s cold, 0.0010 s warm", "20/20"],
+    ["1,000", "Gemini alone", "200", "remote", "USD 0.10 a run", "0.40/20"],
+    ["1,000", "Agent mode, Gemini", "268", "remote", "USD 0.04 a run", "20/20"],
 ])
 
 if __name__ == "__main__":
