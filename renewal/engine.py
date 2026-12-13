@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import time
 from collections import namedtuple
 
@@ -21,6 +22,7 @@ if TYPE_CHECKING:
 
     Answer = Dict[str, Any]
 
+CACHE_NAME = re.compile(r'[0-9a-f]{32}\.jsonl')
 GROUPS = ['agreement', 'price', 'approval', 'followup', 'next']
 RunStats = namedtuple('RunStats', 'recomputed total seconds duplicates conflicts')
 
@@ -136,7 +138,7 @@ def stream(folder: Any, emit: Callable[[str], None], baseline: bool = False, cac
         if directory is not None:
             wanted = {cache_path(directory, key) for key in parts}
             for name in os.listdir(directory):
-                if name.endswith('.jsonl') and os.path.join(directory, name) not in wanted:
+                if CACHE_NAME.fullmatch(name) and os.path.join(directory, name) not in wanted:
                     os.remove(os.path.join(directory, name))
         return RunStats(recomputed, len(parts), time.perf_counter() - started, *index.counts)
 

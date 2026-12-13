@@ -32,10 +32,7 @@ HEADS = {
 
 
 class Table:
-    """Line positions per partition in file order, the offsets of copies that lost dedupe, and the kept copy of each id.
-
-    A position packs a line's byte offset and length: offset << 24 | length.
-    """
+    """Positions (offset << 24 | length) of lines per partition, copies that lost dedupe, and the kept copy of each id."""
 
     def __init__(self) -> None:
         self.parts: Dict[Key, 'array[int]'] = {}

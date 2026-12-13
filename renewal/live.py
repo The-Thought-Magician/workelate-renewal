@@ -47,10 +47,7 @@ def answers_of(state: State, key: Key) -> List[Answer]:
 
 
 def apply_event(state: State, table: str, record: Record) -> List[Answer]:
-    """Apply one new record under the batch dedupe rule; re-answer the questions of its (org, room).
-
-    A staff record has no room, so it re-answers every partition of its org.
-    """
+    """Apply one record under the batch dedupe rule and re-answer the questions of its (org, room)."""
     if table not in EVENT_TABLES:
         raise ValueError('unknown table: ' + table)
     event, changed = state.index.append(table, record)

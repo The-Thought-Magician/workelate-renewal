@@ -33,10 +33,7 @@ print(time.perf_counter() - started, resource.getrusage(resource.RUSAGE_CHILDREN
 
 
 def spawn(args: List[str]) -> Tuple[float, float]:
-    """Wall seconds and peak RSS in MiB of one fresh child running python3 with args, output discarded.
-
-    A small `python3 -S` launcher starts the child so the launcher's own RSS stays below the child's floor.
-    """
+    """Wall seconds and peak RSS in MiB of one fresh child, started by a small `python3 -S` launcher."""
     seconds, kib, code = subprocess.run([sys.executable, '-S', '-c', LAUNCHER] + args, capture_output=True, text=True,
                                         check=True).stdout.split()
     if int(code):
@@ -130,8 +127,7 @@ def main() -> None:
     cli.add_argument('--sizes', nargs='+', default=['1000', '10000'])
     args = cli.parse_args()
     rows = []
-    os.makedirs(os.path.join(ROOT, 'scratch'), exist_ok=True)
-    with tempfile.TemporaryDirectory(dir=os.path.join(ROOT, 'scratch')) as scratch:
+    with tempfile.TemporaryDirectory(dir=ROOT, prefix='bench-scratch-') as scratch:
         for size in args.sizes:
             source = os.path.join(DATA, size, 'renewal')
             for approach, flags in (('Baseline', ['--baseline']), ('Entry', [])):

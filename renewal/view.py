@@ -13,21 +13,6 @@ Store = namedtuple('Store', 'rows task staff')
 View = namedtuple('View', 'store org room viewer t')
 
 
-def indexed_store(db: Db) -> Store:
-    """Lookups through (org, room) and id indexes built once."""
-    rooms: Dict[Tuple[str, str, str], List[Record]] = {}
-    for name, rows in db.tables.items():
-        if name in ('staff', 'tasks'):
-            continue
-        for row in rows:
-            rooms.setdefault((name, row['org'], row['room']), []).append(row)
-    tasks = {(r['org'], r['id']): r for r in db.tables['tasks']}
-    staff = {(r['org'], r['id']): r for r in db.tables['staff']}
-    return Store(lambda org, room, table: rooms.get((table, org, room), []),
-                 lambda org, task: tasks.get((org, task)),
-                 lambda org, who: staff.get((org, who)))
-
-
 def scan_store(db: Db) -> Store:
     """Same lookups by scanning the full tables every time, with no index."""
     def rows(org: str, room: str, table: str) -> List[Record]:
