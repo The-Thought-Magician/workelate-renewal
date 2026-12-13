@@ -16,6 +16,8 @@ ROOT = os.path.dirname(os.path.abspath(__file__))
 GROUPS = ('agreement', 'price', 'approval', 'followup', 'next')
 FINAL = ('SUCCEEDED', 'FAILED', 'CANCELLED', 'EXPIRED')
 EXCLUDED = ('checks.jsonl',)
+FOLDER_DEFAULT = os.path.join('challenge', 'data', '1000', 'renewal')
+EXAMPLE_FOLDER = os.path.join('challenge', 'data', '10000', 'renewal')
 OUT_FILE = os.path.join('out', 'gemini-pilot.jsonl')
 PILOT_OUT = os.path.join('out', 'pilot.jsonl')
 TASK = ('Answer every question in questions.jsonl from the tables below, following the guide. '
@@ -45,7 +47,7 @@ def key() -> str:
 
 
 def example_lines(count: int = 2) -> List[str]:
-    run = subprocess.run([sys.executable, os.path.join(ROOT, 'run.py'), FOLDER_DEFAULT], cwd=ROOT, stdout=subprocess.PIPE,
+    run = subprocess.run([sys.executable, os.path.join(ROOT, 'run.py'), EXAMPLE_FOLDER], cwd=ROOT, stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL, universal_newlines=True, timeout=300, check=True)
     return run.stdout.splitlines()[:count]
 
@@ -56,7 +58,7 @@ def tables(folder: str) -> List[str]:
 
 def build_prompt(folder: str, examples: List[str]) -> str:
     with open(os.path.join(ROOT, 'challenge', 'GUIDE.md'), encoding='utf-8') as guide:
-        parts = ['# Guide\n\n' + guide.read(), TASK, '## Example output lines\n\n' + '\n'.join(examples)]
+        parts = ['# Guide\n\n' + guide.read(), TASK, '## Format examples (from a different data set; they answer none of the questions below)\n\n' + '\n'.join(examples)]
     for name in tables(folder):
         with open(os.path.join(folder, name), encoding='utf-8') as source:
             parts.append('## ' + name + '\n\n' + source.read().rstrip('\n'))
@@ -192,7 +194,6 @@ def fetch(folder: str) -> None:
                      'cached': 'no', 'error': 'no', 'batch': True})
 
 
-FOLDER_DEFAULT = os.path.join('challenge', 'data', '1000', 'renewal')
 
 
 def main() -> None:

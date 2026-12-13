@@ -38,6 +38,15 @@ class Prompt(unittest.TestCase):
             self.assertNotIn(source.readline().strip(), prompt)
         self.assertIn('questions.jsonl', prompt)
         self.assertIn('{"q": "b"}', prompt)
+        self.assertIn('different data set', prompt)
+
+    def test_examples_come_from_the_large_set(self) -> None:
+        self.assertIn('10000', bench_model.EXAMPLE_FOLDER)
+        lines = bench_model.example_lines()
+        with open(os.path.join(PILOT, 'questions.jsonl'), encoding='utf-8') as source:
+            pilot_ids = {json.loads(x)['id'] for x in source}
+        self.assertEqual(len(lines), 2)
+        self.assertFalse({json.loads(x)['q'] for x in lines} & pilot_ids)
 
 
 class Submit(Home):
