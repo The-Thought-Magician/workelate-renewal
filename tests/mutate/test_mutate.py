@@ -19,6 +19,7 @@ import mutate  # noqa: E402
 FIXTURE = os.path.join(HERE, "fixture")
 SCRATCH = os.path.join(HERE, "scratch")
 STAMP = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}[+-]\d{2}:\d{2}")
+EMAIL = mutate.EMAIL
 
 
 def read_rows(folder: str, name: str) -> List[Dict[str, Any]]:
@@ -38,6 +39,12 @@ def read_json(folder: str, name: str) -> Dict[str, Any]:
 
 def table_names(folder: str) -> List[str]:
     return sorted(n for n in os.listdir(folder) if n.endswith(".jsonl"))
+
+
+def amounts(text: str) -> List[int]:
+    """Money figures: numbers printed with commas or four or more digits, outside timestamps."""
+    found = re.findall(r"\d[\d,]*", STAMP.sub("", text))
+    return [int(n.replace(",", "")) for n in found if "," in n or len(n.rstrip(",")) > 3]
 
 
 def instant(stamp: str) -> Any:
@@ -162,6 +169,35 @@ class MutatorCase(unittest.TestCase):
             self.assertEqual(old.count("@"), new.count("@"))
             self.assertEqual(len(old), len(new))
         self.assertEqual(len(set(mapping.values())), len(mapping))
+
+    def test_reword_changes_wording_but_keeps_values(self) -> None:
+        out = self.make("reword", 6)
+        src, got = read_rows(FIXTURE, "documents.jsonl"), read_rows(out, "documents.jsonl")
+        self.assertNotEqual([r["text"] for r in src], [r["text"] for r in got])
+        for old, new in zip(src, got):
+            self.assertEqual({k: v for k, v in old.items() if k != "text"}, {k: v for k, v in new.items() if k != "text"})
+            self.assertEqual(sorted(EMAIL.findall(old["text"])), sorted(EMAIL.findall(new["text"])))
+            self.assertEqual(sorted(amounts(old["text"])), sorted(amounts(new["text"])))
+            if "Write to" in old["text"]:
+                self.assertEqual(STAMP.findall(old["text"]), STAMP.findall(new["text"])[: len(STAMP.findall(old["text"]))])
+        for old, new in zip(read_rows(FIXTURE, "mail.jsonl"), read_rows(out, "mail.jsonl")):
+            for key in ("sender", "to"):
+                self.assertEqual(EMAIL.findall(new[key])[0].lower(), old[key].lower())
+            self.assertEqual({k: v for k, v in old.items() if k not in ("sender", "to")},
+                             {k: v for k, v in new.items() if k not in ("sender", "to")})
+
+    def test_orgs_renames_codes_and_names_but_not_ids(self) -> None:
+        out = self.make("orgs", 8)
+        renamed = read_json(out, "relation.json")["renamed"]
+        self.assertEqual(len(set(renamed["org"].values())), len(renamed["org"]))
+        text = "\n".join("\n".join(read_lines(out, n)) for n in table_names(out))
+        for old in ("Leena Das", "Rani Iyer", "Solway Shuttle"):
+            self.assertIn(old, renamed["name"])
+            self.assertNotIn(old, text)
+        for name in table_names(out):
+            for old, new in zip(read_rows(FIXTURE, name), read_rows(out, name)):
+                self.assertEqual(old["id"], new["id"])
+                self.assertEqual(renamed["org"].get(old.get("org")), new.get("org"))
 
     def test_cli_exit_codes(self) -> None:
         out = os.path.join(SCRATCH, "cli")

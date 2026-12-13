@@ -7,9 +7,9 @@ import random
 import re
 import sys
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Pattern, Set
+from typing import Any, Callable, Dict, List, Match, Optional, Pattern, Set
 
-KINDS = ("shuffle", "offsets", "duplicate", "rename")
+KINDS = ("shuffle", "offsets", "duplicate", "rename", "reword", "orgs")
 OFFSETS = ("+00:00", "+05:30", "-04:00", "+09:00")
 SKIPPED_FILES = ("checks.jsonl",)
 REF_FIELDS = frozenset(
@@ -24,6 +24,43 @@ LOT_CUES = re.compile(
 )
 PREFIXED = re.compile(r"^(x|room|file|m|lot)([0-9a-f]{6,})")
 HEX = "0123456789abcdef"
+
+CHARGE = re.compile(r"^(.+?) \| INR ([\d,]+) \| (\w+)$")
+SCHEDULE = re.compile(r"Schedule (\S+?)\.(?=\s|$)")
+OFFERS = re.compile(r"Only offers from (\S+) count\.")
+WRITE_TO = re.compile(r"Write to (\S+) before (\S+) to keep (\d+) buses available until (\S+)\.")
+TARIFF = re.compile(r"Tariff letter (\S+?)\.(?=\s|$)")
+SCHEDULE_PHRASES = ("Schedule code: {}.", "Lot {}.", "Schedule code {}.", "This renewal runs under schedule {}.")
+OFFER_PHRASES = (
+    "Quotations count only when mailed from {}.",
+    "We accept quotes sent by {} only.",
+    "Valid quotations must come from {}.",
+)
+DESK_PHRASES = (
+    "Reservation requests go to {} and must arrive before {}. Buses stay available until {}.",
+    "Send hold requests to the booking desk {} no later than {} to keep {} buses available until {}.",
+    "Booking desk: {}. Cut-off: {}. Capacity is held until {}.",
+)
+TARIFF_PHRASES = ("Tariff letter {}.", "Quotation for schedule {}.", "Quote reference lot {}.")
+LABELS = {
+    "Fleet": ("Fleet hire", "Fleet charge", "Fleet"),
+    "Dispatch": ("Dispatch service", "Dispatch desk", "Dispatch"),
+    "Standby vehicles": ("Standby buses", "Standby capacity", "Standby vehicles"),
+    "Service credit": ("Credit", "Service credit", "Credit for missed service"),
+    "Mobilisation": ("Mobilization", "Set-up", "Mobilisation"),
+    "Optional GPS": ("GPS tracking (optional)", "Tracking add-on, optional", "Optional GPS"),
+    "Refundable deposit": ("Deposit (refundable)", "Security deposit, refundable", "Refundable deposit"),
+    "One-time fit-out": ("Fit-out works", "Branding fit-out", "One-time fit-out"),
+}
+TERMS = {
+    "month": ("per month", "monthly", "pm", "month"),
+    "year": ("per year", "annual", "yearly", "pa"),
+    "once": ("one-time", "once", "one off"),
+}
+MONEY = ("INR {}", "Rs {}", "\u20b9{}", "{}")
+SYLLABLES = "ar be chi dha es fa gau hem is ja ka la mo ni om po qui ra su ti".split()
+HOUSE = "Harbour Lantern Meridian Northwind Orchard Quarry Ridgeway Summit Tidewater Willow".split()
+KIND = "Shuttle Coaches Transit Travels Movers Fleet Lines".split()
 
 Table = List[Dict[str, Any]]
 Tables = Dict[str, Table]
@@ -204,6 +241,97 @@ def rename_kind(tables: Tables, seed: int) -> Dict[str, str]:
     return mapping
 
 
+def money(amount: str, rng: random.Random) -> str:
+    digits = amount.replace(",", "")
+    shown = rng.choice((digits, "{:,}".format(int(digits)), amount))
+    return rng.choice(MONEY).format(shown)
+
+
+def reword_line(line: str, rng: random.Random) -> str:
+    charge = CHARGE.match(line)
+    if charge and charge.group(1) in LABELS:
+        label = rng.choice(LABELS[charge.group(1)])
+        term = rng.choice(TERMS[charge.group(3)])
+        amount = money(charge.group(2), rng)
+        return "%s: %s %s" % (label, amount, term) if rng.random() < 0.5 else "%s | %s | %s" % (label, amount, term)
+    line = SCHEDULE.sub(lambda m: rng.choice(SCHEDULE_PHRASES).format(m.group(1)), line)
+    line = OFFERS.sub(lambda m: rng.choice(OFFER_PHRASES).format(m.group(1)), line)
+    line = TARIFF.sub(lambda m: rng.choice(TARIFF_PHRASES).format(m.group(1)), line)
+    return WRITE_TO.sub(reword_desk(rng), line)
+
+
+def reword_desk(rng: random.Random) -> Callable[[Match[str]], str]:
+    phrase = rng.choice(DESK_PHRASES)
+
+    def build(m: Match[str]) -> str:
+        desk, cutoff, buses, until = m.groups()
+        if phrase.count("{}") == 3:
+            return phrase.format(desk, cutoff, until)
+        if phrase.startswith("Send"):
+            return phrase.format(desk, cutoff, buses, until)
+        return phrase.format(desk, cutoff, until)
+
+    return build
+
+
+def reword_address(value: str, rng: random.Random) -> str:
+    """Show an address as `Name <Address>` with mixed case, or leave it."""
+    if rng.random() < 0.5:
+        return value
+    return "Mailbox %d <%s>" % (rng.randrange(100), value.upper() if rng.random() < 0.5 else value)
+
+
+def reword_kind(tables: Tables, seed: int) -> Tables:
+    for name, rows in tables.items():
+        for row in rows:
+            rng = random.Random("%s:reword:%s:%s" % (seed, name, row.get("id")))
+            if name == "documents.jsonl":
+                row["text"] = "\n".join(reword_line(line, rng) for line in row["text"].split("\n"))
+            elif name == "mail.jsonl":
+                row["sender"] = reword_address(row["sender"], rng)
+                row["to"] = reword_address(row["to"], rng)
+    return tables
+
+
+def supplier_names(tables: Tables) -> List[str]:
+    """Supplier display names: the middle part of document titles shaped `City / Supplier / ...`."""
+    found = set()
+    for row in tables.get("documents.jsonl", []):
+        parts = row.get("title", "").split(" / ")
+        if len(parts) >= 3:
+            found.add(parts[1])
+    return sorted(found)
+
+
+def orgs_kind(tables: Tables, seed: int) -> Dict[str, Dict[str, str]]:
+    """Rename org codes, staff names and supplier names in place; return what was renamed."""
+    rng = random.Random("%s:orgs" % seed)
+    codes = sorted({row["org"] for rows in tables.values() for row in rows if "org" in row})
+    new_codes = rng.sample([a + b for a in "ABCDEFGHJKLMNPQRSTUVWXYZ" for b in "ABCDEFGHJKLMNPQRSTUVWXYZ" if a + b not in codes], len(codes))
+    renamed = {"org": dict(zip(codes, new_codes)), "name": {}}
+    syllables = [a + b for a in SYLLABLES for b in SYLLABLES]
+    for full in sorted({row["name"] for row in tables.get("staff.jsonl", [])}):
+        first, last = (rng.choice(syllables).capitalize() for _ in range(2))
+        while "%s %s" % (first, last) in renamed["name"].values():
+            last = rng.choice(syllables).capitalize()
+        renamed["name"][full] = "%s %s" % (first, last)
+        renamed["name"].setdefault(full.split()[0], first)
+    houses = [h + " " + k for h in HOUSE for k in KIND]
+    rng.shuffle(houses)
+    for name in supplier_names(tables):
+        renamed["name"][name] = houses.pop()
+    pattern = re.compile(r"(?<![\w@.-])(?:%s)(?![\w@-])" % alternation(list(renamed["name"])))
+    for rows in tables.values():
+        for row in rows:
+            if "org" in row:
+                row["org"] = renamed["org"][row["org"]]
+            for key, value in row.items():
+                if key == "email" or not isinstance(value, str):
+                    continue
+                row[key] = pattern.sub(lambda m: renamed["name"][m.group(0)], value)
+    return renamed
+
+
 def run(src: str, out: str, kind: str, seed: int) -> Dict[str, str]:
     """Mutate the source folder into the output folder and write relation.json."""
     if os.path.abspath(src) == os.path.abspath(out):
@@ -212,17 +340,22 @@ def run(src: str, out: str, kind: str, seed: int) -> Dict[str, str]:
         raise ValueError("unknown kind: %s" % kind)
     tables = load_tables(src)
     mapping: Dict[str, str] = {}
+    extra: Dict[str, Any] = {}
     if kind == "shuffle":
         shuffle_kind(tables, seed)
     elif kind == "offsets":
         offsets_kind(tables, seed)
     elif kind == "duplicate":
         duplicate_kind(tables, seed)
+    elif kind == "reword":
+        reword_kind(tables, seed)
+    elif kind == "orgs":
+        extra["renamed"] = orgs_kind(tables, seed)
     else:
         mapping = rename_kind(tables, seed)
     write_tables(out, tables)
     with open(os.path.join(out, "relation.json"), "w", encoding="utf-8") as fh:
-        json.dump({"kind": kind, "seed": seed, "map": mapping}, fh, ensure_ascii=False, indent=1)
+        json.dump(dict(extra, kind=kind, seed=seed, map=mapping), fh, ensure_ascii=False, indent=1)
         fh.write("\n")
     return mapping
 

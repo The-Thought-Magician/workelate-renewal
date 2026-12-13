@@ -47,17 +47,23 @@ def stamp(record: Record, order: int) -> Record:
     return out
 
 
+def recorded(row: Record) -> Tuple[float, int]:
+    """Recording order: the `at` instant, or file order alone when a row has no `at`."""
+    return (float('-inf') if row['at_s'] is None else row['at_s'], row['_n'])
+
+
 def dedupe(rows: List[Record]) -> Tuple[List[Record], int, int]:
-    """One record per id (later-recorded copy wins); counts repeats and differing repeats."""
-    kept: Dict[str, Record] = {}
+    """One record per (org, id), later-recorded copy wins; counts repeats and differing repeats."""
+    kept: Dict[Tuple[Any, Any], Record] = {}
     repeats = differing = 0
     for row in rows:
-        old = kept.get(row['id'])
+        key = (row.get('org'), row['id'])
+        old = kept.get(key)
         if old is not None:
             repeats += 1
             differing += {k: v for k, v in old.items() if k != '_n'} != {k: v for k, v in row.items() if k != '_n'}
-        if old is None or row['at_s'] >= old['at_s']:
-            kept[row['id']] = row
+        if old is None or recorded(row) >= recorded(old):
+            kept[key] = row
     return sorted(kept.values(), key=lambda r: r['_n']), repeats, differing
 
 
