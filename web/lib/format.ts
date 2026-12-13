@@ -24,7 +24,7 @@ const parts = new Intl.DateTimeFormat('en-GB', {
 
 function ist(iso: string): { day: string; month: number; time: string } {
   const p = Object.fromEntries(parts.formatToParts(new Date(iso)).map((x) => [x.type, x.value]));
-  return { day: p.day, month: Number(p.month), time: `${p.hour}:${p.minute}` };
+  return { day: String(Number(p.day)), month: Number(p.month), time: `${p.hour}:${p.minute}` };
 }
 
 /** "14 Dec 16:12 IST" */
@@ -57,4 +57,18 @@ export function flatten(value: unknown, prefix = '', out: Record<string, unknown
     out[prefix] = value;
   }
   return out;
+}
+
+/** "1 Jan 2027 01:20 IST" */
+export function istFull(iso: string): string {
+  const year = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', year: 'numeric' }).format(new Date(iso));
+  const t = ist(iso);
+  return `${t.day} ${MONTHS[t.month - 1]} ${year} ${t.time} IST`;
+}
+
+const ISO_IN_TEXT = /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}[+-]\d{2}:\d{2}/g;
+
+/** Replaces every ISO time inside a sentence with an IST stamp. */
+export function humanTimes(text: string): string {
+  return text.replace(ISO_IN_TEXT, (m) => istFull(m));
 }

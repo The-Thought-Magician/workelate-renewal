@@ -5,7 +5,7 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   if (pathname === '/login' || pathname === '/api/login') return NextResponse.next();
   if (checkToken(request.cookies.get(COOKIE)?.value, process.env.SESSION_SECRET)) return NextResponse.next();
-  if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'signed out' }, { status: 401 });
   const url = request.nextUrl.clone();
   url.pathname = '/login';
   url.search = '';

@@ -1,5 +1,15 @@
-export type Question = { id: string; org: string; viewer: string; task: string; at: string; text: string };
-export type Rejected = { id: string; table: string; reason: string };
+export type Question = {
+  id: string;
+  org: string;
+  viewer: string;
+  task: string;
+  at: string;
+  text: string;
+  task_title?: string | null;
+  asker_name?: string | null;
+};
+export type TaskSummary = { id: string; org: string; title: string | null; owner_name: string | null; due: string | null; questions: number };
+export type Rejected = { id: string; table: string; reason: string; summary?: string | null };
 export type Claim = {
   id: string;
   table: string;
@@ -8,6 +18,7 @@ export type Claim = {
   percent: number;
   computed_percent: number;
   relation: 'same' | 'lower' | 'higher';
+  reason: string | null;
 };
 export type Draft = { kind: string; to: string; subject: string; text: string; leak_check?: { clean: boolean; found: string[] } };
 export const GROUPS = ['agreement', 'price', 'approval', 'followup', 'next'] as const;
@@ -20,6 +31,15 @@ export type Answer = {
   followup: Record<string, unknown> | null;
   next: Record<string, unknown> | null;
   drafts: { reminder: Draft | null; supplier_hold: Draft | null; note: string | null } | null;
+  people?: Record<string, string>;
   evidence: { support: Record<string, string[]>; rejected: Record<string, Rejected[]>; claims: Claim[] } | null;
 };
-export type ChatReply = { text: string; evidence: string[]; model_used: boolean; guard: string[]; blocked: string | null; session: Record<string, unknown> };
+export type ChatReply = {
+  text: string;
+  evidence: string[];
+  model_used: boolean;
+  guard: string[];
+  blocked: string | null;
+  session: Record<string, unknown>;
+};
+export type RecordReply = { ok?: boolean; visible: boolean; table?: string; record?: Record<string, unknown>; refused?: string };
