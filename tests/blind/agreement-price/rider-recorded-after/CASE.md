@@ -1,0 +1,3 @@
+xcde52fd038e2 (12-14 14:10 IST): Copy B2 is effective since 13 Dec but recorded at 14:30, after this 14:10 question. GUIDE: "Read only records available by question time, including that instant. Start times are inclusive. End times, revocations and the booking cut-off are exclusive."
+x922e48b4c712 (12-14 14:30 IST): At exactly 14:30 the copy is available (the instant is included). GUIDE: "Read only records available by question time, including that instant. Start times are inclusive. End times, revocations and the booking cut-off are exclusive."
+xf2ce41cf9e36 (12-14 14:50 IST): After 14:30 the later copy governs. GUIDE: "For each series use the latest recorded signed copy already in effect. Check both `at` and `effective` before ordering by `at`."

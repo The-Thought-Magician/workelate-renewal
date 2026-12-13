@@ -1,0 +1,1 @@
+x8e8a384735fa (12-14 14:00 IST): Yearly Fleet in contract and quote stays as printed; Dispatch monthly is x12; lines in any order (Dispatch listed first). GUIDE: "Convert monthly amounts to 12 months and leave yearly amounts alone. Use the term printed on each line."

@@ -1,0 +1,2 @@
+x02486522f1df (12-14 14:00 IST): Exact equality on both limits (250 bps, year one 8,500,000) is not over. VP approved plus Finance cleared is cleared; next is review_price. GUIDE: "Exceeding either limit sets `over_limit`. Both votes are required for `cleared`."
+x04430ba3d1db (12-14 14:30 IST): Newer policy at 14:15 lowers the year-one limit by 1: over_limit, so VP `approved` is not enough (needs `exception`); not cleared. GUIDE: "Use the latest room policy. The VP must say `exception` above a limit."

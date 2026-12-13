@@ -1,0 +1,1 @@
+xabdb8d05c1c4 (12-14 14:00 IST): Exact 57.5 bps; must round to 58. Exact rate 57.5 is below max 58, so not over. GUIDE: "Compute `bps` as 10,000 × increase / current, rounded to the nearest integer, halves away from zero."

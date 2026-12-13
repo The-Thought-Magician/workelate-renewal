@@ -1,0 +1,1 @@
+xe26c6b120d06 (12-14 14:00 IST): Newer copy is recorded but takes effect on 15 Dec, after the question; older copy still governs. GUIDE: "For each series use the latest recorded signed copy already in effect. Check both `at` and `effective` before ordering by `at`."

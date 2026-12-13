@@ -1,0 +1,1 @@
+x6448e049a831 (12-14 14:00 IST): Increase -80,400 on 8,000,000 is exactly -100.5 bps; halves away from zero gives -101. Year one still adds Mobilisation. GUIDE: "Compute `bps` as 10,000 × increase / current, rounded to the nearest integer, halves away from zero."

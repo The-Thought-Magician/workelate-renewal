@@ -1,0 +1,2 @@
+x23f6ee297d4a (12-14 14:10 IST): Rev 6 is recorded and emailed but effective only at 14:20. GUIDE: "A valid quote is an issued, effective quotation on this parent and lot. It must appear in `files` on a received email from the supplier sender named in the agreement."
+x5eabea473d46 (12-14 14:20 IST): At exactly the effective instant rev 6 qualifies (start times inclusive). GUIDE: "Read only records available by question time, including that instant. Start times are inclusive. End times, revocations and the booking cut-off are exclusive."

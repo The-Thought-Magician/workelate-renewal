@@ -1,0 +1,1 @@
+xb57935964d92 (12-14 14:00 IST): Rev 3 only came from a sub-domain and a suffixed look-alike sender; rev 2 is the highest sent by the exact sender. GUIDE: "A valid quote is an issued, effective quotation on this parent and lot. It must appear in `files` on a received email from the supplier sender named in the agreement."
