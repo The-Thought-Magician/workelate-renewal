@@ -1,0 +1,2 @@
+- `a` (x77864652a27e, 2026-12-14T16:12+05:30): Handoff, open reminder and both sign-offs each appear twice with the same id. One reminder, same ids. Rule: 'only one visible reminder per organisation and task'; 'Show how a duplicate event is handled'.
+- `b` (x9675042ac395, 2026-12-14T16:12+05:30): Second question with a different id at the same instant: output identical to the first apart from q. Rule: 'Replaying an unchanged request should produce the same proposal'.

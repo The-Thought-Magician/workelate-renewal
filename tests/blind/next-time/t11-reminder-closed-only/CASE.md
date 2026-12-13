@@ -1,0 +1,1 @@
+- `a` (x25860feb8b1b, 2026-12-14T16:12+05:30): Only a closed row, even one matching owner and time: ledger is its id, nothing is live, create. Rule: 'ledger is the latest recorded reminder ID ... including a closed row. Only an open row is live.'

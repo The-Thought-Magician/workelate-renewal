@@ -1,0 +1,2 @@
+- `a` (x80c9d0ccc174, 2026-12-14T17:58+05:30): At 17:58 the 17:59 delivery is a future event: no receipt, overdue. Rule: 'Never let ... future events ... enter the answer'.
+- `b` (x3ee196d2bf03, 2026-12-14T18:30+05:30): Same data at 18:30 (after cut-off): 17:59 is strictly before cut-off so it is a receipt, late; closed even though the question is after the cut-off. Rule: 'Valid receipt exists -> closed' is first in the table.

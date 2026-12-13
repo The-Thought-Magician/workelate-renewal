@@ -1,0 +1,1 @@
+- `a` (xd56306fb41fe, 2026-12-14T16:12+05:30): Only reminder row was recorded at 16:30, after the 16:12 question: invisible, ledger null, create. Rule: 'Read only records available by question time' and 'Never let ... future events ... enter the answer'.

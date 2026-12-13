@@ -1,0 +1,1 @@
+- `a` (x98c64f1c9911, 2026-12-14T16:12+05:30): Delivered at 10:30 UTC = exactly the 16:00 IST promise: kept. Rule: 'Report kept if delivered by the promised time, late if afterwards'.

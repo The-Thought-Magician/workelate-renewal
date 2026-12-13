@@ -1,0 +1,1 @@
+- `a` (xb775e325b240, 2026-12-14T16:12+05:30): Accepted h1 (14:00 IST) stands; proposed h2 changes nothing; accepted h3 is in the future. Reminder for the backup matches: keep. Rule: 'A proposal changes nothing'; 'latest accepted handoff at the time in question'.

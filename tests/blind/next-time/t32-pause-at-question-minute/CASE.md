@@ -1,0 +1,2 @@
+- `a` (x189e7128d1f1, 2026-12-14T16:11+05:30): One minute before the pause message exists: no instruction, not paused. Rule: 'Read only records available by question time'.
+- `b` (x06b0c1fdfbc1, 2026-12-14T16:12+05:30): Pause recorded exactly at the question instant: included, pause_contact. Rule: 'including that instant'.

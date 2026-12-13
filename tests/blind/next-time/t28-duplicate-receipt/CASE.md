@@ -1,0 +1,1 @@
+- `a` (x8616035abe51, 2026-12-14T16:12+05:30): Two valid holds (15:40 and 15:55), each repeated, file order scrambled. First qualifying delivery by time is rcA; kept; one live reminder cancelled once. Rule: 'Use the first qualifying delivery ID as receipt'.

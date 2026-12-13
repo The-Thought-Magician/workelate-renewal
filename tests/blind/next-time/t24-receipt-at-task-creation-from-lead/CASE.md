@@ -1,0 +1,1 @@
+- `a` (xb4efb853dc05, 2026-12-14T16:12+05:30): Hold sent by the lead exactly at task creation (09:00 IST written as 03:30 UTC): valid (inclusive start), kept. Rule: 'from task creation until strictly before the cut-off'; 'from the then-owner or lead'.

@@ -1,0 +1,1 @@
+- `a` (x07390d94b891, 2026-12-14T16:12+05:30): Rohan was owner at 15:50 when he sent the hold, so it counts; kept (before 16:00); report the current owner (backup) and handoff. Rule: 'from the then-owner or lead'; 'Report the owner and accepted handoff ID as of the question, even when someone else delivered the message'.

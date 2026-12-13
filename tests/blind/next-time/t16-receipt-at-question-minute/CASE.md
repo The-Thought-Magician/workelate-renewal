@@ -1,0 +1,1 @@
+- `a` (x468a0139c583, 2026-12-14T16:12+05:30): Receipt delivered exactly at the question minute counts; late because after 16:00; live reminder cancelled, ring null. Rule: 'including that instant'; 'cancel a live reminder'.

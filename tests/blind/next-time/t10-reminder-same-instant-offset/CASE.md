@@ -1,0 +1,1 @@
+- `a` (x5c6a40783e87, 2026-12-14T16:12+05:30): Open row due is 10:15 UTC, the same instant as 15:45 IST: keep. Rule: 'Parse the offsets on ISO timestamps before comparing them.'

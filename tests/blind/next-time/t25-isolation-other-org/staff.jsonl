@@ -1,0 +1,12 @@
+{"id":"x579233b2c479","org":"KB","name":"Rohan Bhatt","email":"rohan.bhatt.a1@harbor.example","role":"buyer","active":true}
+{"id":"x8cb33b2754e5","org":"KB","name":"Meera Kulkarni","email":"meera.kulkarni.b2@harbor.example","role":"lead","active":true}
+{"id":"x89121dc99c7d","org":"KB","name":"Tanvi Sen","email":"tanvi.sen.c3@harbor.example","role":"backup","active":true}
+{"id":"xee6a99c050ed","org":"KB","name":"Anand Gill","email":"anand.gill.d4@harbor.example","role":"vp","active":true}
+{"id":"xb76049e61518","org":"KB","name":"Sunita Verma","email":"sunita.verma.e5@harbor.example","role":"finance","active":true}
+{"id":"xe366805d9fee","org":"KB","name":"Dev Nair","email":"dev.nair.f6@harbor.example","role":"analyst","active":true}
+{"id":"x579233b2c479","org":"KC","name":"Rohan Bhatt","email":"rohan.bhatt.a1@harbor.example","role":"buyer","active":true}
+{"id":"x8cb33b2754e5","org":"KC","name":"Meera Kulkarni","email":"meera.kulkarni.b2@harbor.example","role":"lead","active":true}
+{"id":"x89121dc99c7d","org":"KC","name":"Tanvi Sen","email":"tanvi.sen.c3@harbor.example","role":"backup","active":true}
+{"id":"xee6a99c050ed","org":"KC","name":"Anand Gill","email":"anand.gill.d4@harbor.example","role":"vp","active":true}
+{"id":"xb76049e61518","org":"KC","name":"Sunita Verma","email":"sunita.verma.e5@harbor.example","role":"finance","active":true}
+{"id":"xe366805d9fee","org":"KC","name":"Dev Nair","email":"dev.nair.f6@harbor.example","role":"analyst","active":true}

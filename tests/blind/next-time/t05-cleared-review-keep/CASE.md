@@ -1,0 +1,1 @@
+- `a` (x63d797ceac4c, 2026-12-14T16:12+05:30): Cleared approvals, no receipt, no pause: review_price. Open reminder owner and time match: keep. Rule: 'Price has both valid approvals -> review_price'.

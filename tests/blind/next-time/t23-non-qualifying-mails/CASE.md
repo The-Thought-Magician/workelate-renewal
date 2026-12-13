@@ -1,0 +1,2 @@
+- `a` (xb4970d99bf53, 2026-12-14T16:12+05:30): Nine near-miss mails: before task creation, bounced, wrong lot, wrong desk, lowercase hold, analyst sender, text before HOLD, draft, missing ' / '. None is a receipt. Rule: reservation counting conditions.
+AMBIGUOUS: n5 uses lowercase 'hold'. The GUIDE says the body 'must start with HOLD <exact lot> / ', which is read here as exact, case-sensitive. A case-insensitive reading would make n5 a receipt.
