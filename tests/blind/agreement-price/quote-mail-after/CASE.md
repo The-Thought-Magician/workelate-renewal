@@ -1,0 +1,2 @@
+x5956bc2c39a7 (12-14 14:15 IST): Rev 5 is a valid document, but its only email arrives at 14:30. GUIDE: "Read only records available by question time, including that instant. Start times are inclusive. End times, revocations and the booking cut-off are exclusive."
+x0f1268d3a26f (12-14 14:30 IST): At 14:30 the email is available (instant included). GUIDE: "Read only records available by question time, including that instant. Start times are inclusive. End times, revocations and the booking cut-off are exclusive."

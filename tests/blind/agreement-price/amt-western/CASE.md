@@ -1,0 +1,1 @@
+x192d52435176 (12-14 14:00 IST): Western grouping 1,234,567 style in contract and quote; cut-off written as 12:30+00:00 must be output as 18:00+05:30. GUIDE: "Convert monthly amounts to 12 months and leave yearly amounts alone. Output times in India time to the minute."

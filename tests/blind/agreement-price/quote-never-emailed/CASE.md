@@ -1,0 +1,1 @@
+x5e5ac73944ff (12-14 14:00 IST): Rev 4 exists and is issued, but was never emailed by the supplier (only an internal forward); rev 3 wins. GUIDE: "It must appear in `files` on a received email from the supplier sender named in the agreement."

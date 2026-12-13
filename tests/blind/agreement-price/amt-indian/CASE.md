@@ -1,0 +1,1 @@
+x7ffc670648be (12-14 14:00 IST): Indian grouping 12,34,567 monthly original; quote in lakh grouping. GUIDE: "Convert monthly amounts to 12 months and leave yearly amounts alone. The original annual charge is Fleet alone."

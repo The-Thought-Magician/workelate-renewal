@@ -1,0 +1,1 @@
+x9e95e97ac0cd (12-14 14:00 IST): Three series: B latest effective copy, C a Service credit (subtracted), D yearly Standby with a newer copy not yet effective. GUIDE: "For each series use the latest recorded signed copy already in effect. Check both `at` and `effective` before ordering by `at`. The current annual charge adds Standby vehicles and subtracts Service credit."

@@ -1,0 +1,1 @@
+x216483150287 (12-14 14:00 IST): Rev 4 reads NK-E7 in title/text but its typed lot is NK-E7B (excluded); rev 3 reads NK-E9 in title/text but typed lot is NK-E7 (valid). GUIDE: "Treat typed fields as authoritative when a copied title or letter names another lot."

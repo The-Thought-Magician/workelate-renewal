@@ -1,0 +1,1 @@
+xde7a8332e664 (12-14 14:00 IST): Both signed copies are in effect; the order is by recorded `at` (B1, 12-10), not by `effective` (B2 is the later effective). GUIDE: "For each series use the latest recorded signed copy already in effect. Check both `at` and `effective` before ordering by `at`."

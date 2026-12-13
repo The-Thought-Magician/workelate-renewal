@@ -1,0 +1,1 @@
+xf2b92476a972 (12-14 14:00 IST): A newer draft copy of B and a draft-only series C are ignored; only signed copies count. GUIDE: "For each series use the latest recorded signed copy already in effect. Check both `at` and `effective` before ordering by `at`. (signed)"

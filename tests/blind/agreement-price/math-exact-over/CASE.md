@@ -1,0 +1,1 @@
+x1784624cd10d (12-14 14:00 IST): Exact 100.4 bps rounds to 100 but the exact rate exceeds max_bps 100, so over_limit is true. GUIDE: "Compare the exact increase rate with `max_bps`... Exceeding either limit sets `over_limit`."
