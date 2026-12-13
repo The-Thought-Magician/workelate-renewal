@@ -38,12 +38,17 @@ class Ctx:
         self._explained: Optional[Result] = None
         self._drafts: Optional[Result] = None
 
+    def live_view(self) -> View:
+        if self.view is None:
+            raise LookupError('no view: the task is not visible to this viewer')
+        return self.view
+
     def explained(self) -> Result:
         """The five groups with support, rejected and claims, computed once through the View."""
         if self._explained is None:
             from .evidence import explain
             row = {'id': 'tool', 'org': self.org, 'viewer': self.viewer, 'task': self.task_id, 'at_s': self.t}
-            out = explain(self.view.store, row)  # type: ignore[union-attr]
+            out = explain(self.live_view().store, row)
             out.pop('q')
             self._explained = out
         return self._explained
@@ -79,7 +84,7 @@ def drafts_of(ctx: Ctx) -> Result:
     if action is None:
         drafts['note'] = 'No draft: the agreement text is incomplete.'
         return drafts
-    person = ctx.view.store.staff(ctx.org, follow['owner'])  # type: ignore[union-attr]
+    person = ctx.live_view().store.staff(ctx.org, follow['owner'])
     owner = (person or {}).get('name', follow['owner'])
     if action['reminder'] in ('create', 'replace', 'keep'):
         drafts['reminder'] = draft_view(reminder(owner, action['ring'], follow['due'], ctx.task_id, action['reminder'], format_time(ctx.t)))

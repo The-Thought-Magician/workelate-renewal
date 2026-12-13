@@ -179,10 +179,25 @@ def cache_key(parts: Dict[str, Any]) -> str:
     return hashlib.sha256(material.encode()).hexdigest()
 
 
+def gemini_back_end(prompt: str) -> Tuple[str, str, int, int]:
+    text, tokens_in, tokens_out = gemini(GEMINI, prompt)
+    return GEMINI, text, tokens_in, tokens_out
+
+
+def anthropic_back_end(prompt: str) -> Tuple[str, str, int, int]:
+    text, tokens_in, tokens_out = anthropic(HAIKU, prompt)
+    return HAIKU, text, tokens_in, tokens_out
+
+
+def claude_cli_back_end(prompt: str) -> Tuple[str, str, int, int]:
+    text, tokens_in, tokens_out = claude_cli('haiku', prompt)
+    return 'claude_cli', text, tokens_in, tokens_out
+
+
 BACKENDS.update({
-    'gemini': lambda p: (GEMINI,) + gemini(GEMINI, p),  # type: ignore[return-value]
-    'anthropic': lambda p: (HAIKU,) + anthropic(HAIKU, p),  # type: ignore[return-value]
-    'claude_cli': lambda p: ('claude_cli',) + claude_cli('haiku', p),  # type: ignore[return-value]
+    'gemini': gemini_back_end,
+    'anthropic': anthropic_back_end,
+    'claude_cli': claude_cli_back_end,
 })
 
 
@@ -199,9 +214,10 @@ def explain(parts: Dict[str, Any]) -> Tuple[str, Usage]:
     if backend not in BACKENDS:
         raise LLMError('unknown back end: ' + backend)
     load_env()
+    import urllib.error
     try:
         model, text, tokens_in, tokens_out = BACKENDS[backend](render(parts))
-    except Exception as error:
+    except (LLMError, urllib.error.URLError, TimeoutError, OSError, ValueError, KeyError, IndexError, subprocess.SubprocessError) as error:
         COST.append(dict(usage_log({'backend': backend, 'model': None, 'input_tokens': 0, 'output_tokens': 0, 'usd': 0.0,
                                     'cached': False, 'error': True}), t=now))
         raise LLMError(type(error).__name__) from None
