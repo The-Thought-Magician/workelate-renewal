@@ -1,6 +1,6 @@
 """Minimal JSON HTTP server over the engine: python3 server.py [--port 8080] [--host 127.0.0.1].
 
-Routes: GET /health, GET /questions?size=1000|10000; POST /answer, /chat, /record, /event. Only the two bundled data folders are reachable.
+Routes: GET /health, GET /questions?size=1000|10000, GET /tasks?size=1000|10000; POST /answer, /chat, /record, /event. Only the two bundled data folders are reachable.
 """
 from __future__ import annotations
 
@@ -98,6 +98,7 @@ class App:
         self.states: Dict[str, State] = {}
         self.questions: Dict[str, Dict[str, Any]] = {}
         self.listed: Dict[str, List[Dict[str, Any]]] = {}
+        self.summaries: Dict[str, List[Dict[str, Any]]] = {}
         self.staff: 'OrderedDict[Tuple[str, str], List[str]]' = OrderedDict()
         self.limiter = Limiter(limit=int(os.environ.get('RENEWAL_RATE_LIMIT', RATE_LIMIT)))
         self.daily_usd = float(os.environ.get('RENEWAL_DAILY_USD', '1.0')) if daily_usd is None else daily_usd
@@ -127,16 +128,38 @@ class App:
             raise BadRequest('unknown question')
         return next(r for r in state.index.rows('questions', key) if r['id'] == question_id)
 
+    def folder_rows(self, size: str, name: str) -> List[Dict[str, Any]]:
+        path = os.path.join(ROOT, 'challenge', 'data', size, 'renewal', name + '.jsonl')
+        with open(path, encoding='utf-8') as lines:
+            return [json.loads(line) for line in lines if line.strip()]
+
     def question_list(self, size: Any) -> List[Dict[str, Any]]:
         """Every question of the bundled data folder in file order, read once per process."""
         if size not in SIZES:
             raise BadRequest('size must be "1000" or "10000"')
         if size not in self.listed:
-            path = os.path.join(ROOT, 'challenge', 'data', size, 'renewal', 'questions.jsonl')
-            with open(path, encoding='utf-8') as lines:
-                rows = (json.loads(line) for line in lines if line.strip())
-                self.listed[size] = [{k: row[k] for k in ('id', 'org', 'viewer', 'task', 'at', 'text')} for row in rows]
+            names = {(r['org'], r['id']): r['name'] for r in self.folder_rows(size, 'staff')}
+            titles = {(r['org'], r['id']): r['title'] for r in self.folder_rows(size, 'tasks')}
+            self.listed[size] = [dict({k: row[k] for k in ('id', 'org', 'viewer', 'task', 'at', 'text')},
+                                      task_title=titles.get((row['org'], row['task'])), asker_name=names.get((row['org'], row['viewer'])))
+                                 for row in self.folder_rows(size, 'questions')]
         return self.listed[size]
+
+    def task_list(self, size: Any) -> List[Dict[str, Any]]:
+        """One summary per task that has questions: id, org, title, owner name, due time and question count."""
+        questions = self.question_list(size)
+        if size not in self.summaries:
+            names = {(r['org'], r['id']): r['name'] for r in self.folder_rows(size, 'staff')}
+            tasks = {(r['org'], r['id']): r for r in self.folder_rows(size, 'tasks')}
+            counts: Dict[Tuple[str, str], int] = {}
+            for q in questions:
+                counts[(q['org'], q['task'])] = counts.get((q['org'], q['task']), 0) + 1
+            self.summaries[size] = [
+                {'id': task, 'org': org, 'title': (tasks.get((org, task)) or {}).get('title'),
+                 'owner_name': names.get((org, (tasks.get((org, task)) or {}).get('owner'))),
+                 'due': (tasks.get((org, task)) or {}).get('due'), 'questions': n}
+                for (org, task), n in counts.items()]
+        return self.summaries[size]
 
     def staff_of(self, size: str, ctx: tools.Ctx) -> List[str]:
         """The org's staff names for the guard, kept for the last STAFF_ORGS orgs."""
@@ -307,6 +330,8 @@ def dispatch(app: App, method: str, path: str, body_bytes: bytes, ip: str, now: 
     try:
         if method == 'GET' and path == '/health':
             return 200, {'ok': True}
+        if method == 'GET' and path == '/tasks':
+            return 200, app.task_list((parse_qs(query).get('size') or [None])[0])
         if method == 'GET' and path == '/questions':
             return 200, app.question_list((parse_qs(query).get('size') or [None])[0])
         handler = {'/answer': app.answer, '/chat': app.chat, '/record': app.record, '/event': app.event}.get(path)
