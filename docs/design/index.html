@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Renewal agent design</title>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: dark light;
+  --paper: #0d1117; --ink: #eef2f6; --muted: #a8b2be;
+  --rule: rgba(238,242,246,0.14); --rule-solid: #3a4452;
+  --accent: #ffffff;
+  --c0: #2dd4bf; --c1: #a78bfa; --c2: #fbbf24; --c3: #f472b6; --c4: #60a5fa;
+  --serif: 'Instrument Serif', Georgia, 'Times New Roman', serif;
+  --sans: Geist, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --paper: #ffffff; --ink: #1b2733; --muted: #4f5f70;
+    --rule: rgba(27,39,51,0.14); --rule-solid: #c3ced9;
+    --accent: #111111;
+    --c0: #0f766e; --c1: #6d28d9; --c2: #a8480a; --c3: #be185d; --c4: #1d4ed8;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.6 var(--sans); }
+.page { max-width: 1120px; margin: 0 auto; padding: 48px clamp(20px, 5vw, 40px) 96px; }
+h1 { font: 400 clamp(34px, 4.6vw, 48px)/1.1 var(--serif); letter-spacing: -.01em; margin: 0 0 12px; }
+h2 { font: 600 22px/1.25 var(--sans); margin: 0 0 12px; }
+p { margin: 0 0 12px; }
+.lede { font-size: 18px; color: var(--muted); max-width: 68ch; }
+section { margin-top: 48px; }
+.figure { margin: 0; }
+.scroll { overflow-x: auto; border: 1px solid var(--rule); border-radius: 8px; padding: 24px; background: var(--paper); }
+.scroll svg { display: block; max-width: none; height: auto; margin: 0 auto; }
+.table-wrap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+th { text-align: left; font: 600 14px/1.4 var(--sans); color: var(--muted); padding: 10px 12px; border-bottom: 1px solid var(--rule-solid); }
+td { padding: 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+td:first-child { font-weight: 600; }
+.defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.dg .bg, .dg .mask { fill: var(--paper); }
+.dg .s0 { --c: var(--c0); } .dg .s1 { --c: var(--c1); } .dg .s2 { --c: var(--c2); } .dg .s3 { --c: var(--c3); } .dg .s4 { --c: var(--c4); }
+.dg .lane { fill: color-mix(in srgb, var(--c) 7%, var(--paper)); stroke: color-mix(in srgb, var(--c) 50%, transparent); stroke-width: 1; }
+.dg .box { fill: color-mix(in srgb, var(--c, var(--muted)) 16%, var(--paper)); stroke: var(--c, var(--ink)); stroke-width: 1.6; }
+.dg .box.focal { fill: color-mix(in srgb, var(--c) 34%, var(--paper)); stroke-width: 2.6; }
+.dg .frame { fill: none; stroke: var(--muted); stroke-width: 1; }
+.dg .tagbox { fill: var(--paper); stroke: var(--muted); stroke-width: .8; }
+.dg .divider { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 3; }
+.dg .life { stroke: var(--rule-solid); stroke-width: 1; stroke-dasharray: 3 3; }
+.dg .name { font: 600 14px var(--sans); fill: var(--ink); }
+.dg .sub { font: 400 12px var(--mono); fill: var(--muted); }
+.dg .msg { font: 400 12px var(--sans); fill: var(--ink); }
+.dg .tag { font: 500 11px var(--mono); letter-spacing: .08em; fill: var(--muted); }
+.dg .tag[class*=" s"] { fill: var(--c); }
+.dg .lbl { font: 500 11px var(--mono); letter-spacing: .04em; fill: var(--muted); }
+.dg .edge { fill: none; stroke: var(--c, var(--muted)); stroke-width: 1.6; }
+.dg .edge.accent { stroke: var(--accent); stroke-width: 2.4; }
+.dg .edge.dashed { stroke-dasharray: 5 4; }
+.defs .head { fill: var(--muted); } .defs .head.accent { fill: var(--accent); }
+.defs .s0 { fill: var(--c0); } .defs .s1 { fill: var(--c1); } .defs .s2 { fill: var(--c2); } .defs .s3 { fill: var(--c3); } .defs .s4 { fill: var(--c4); }
+@media (max-width: 760px) { .scroll { padding: 16px; } }
+@media print {
+  :root { --paper: #ffffff; --ink: #1b2733; --muted: #556576; --rule: rgba(27,39,51,0.14);
+    --rule-solid: #c3ced9; --accent: #111111;
+    --c0: #0f766e; --c1: #6d28d9; --c2: #a8480a; --c3: #be185d; --c4: #1d4ed8; }
+  @page { margin: 14mm; }
+  .page { max-width: none; padding: 0; }
+  .scroll { overflow: visible; padding: 12px; }
+  .scroll svg { width: 100% !important; height: auto; }
+  .figure, tr { break-inside: avoid; }
+}
+</style>
+</head>
+<body>
+<svg class="defs" aria-hidden="true" focusable="false">
+  <defs>
+    <marker id="dp-arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><path class="head" d="M0 0 L8 3 L0 6 Z"/></marker>
+    <marker id="dp-arrow-s0" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><path class="head s0" d="M0 0 L8 3 L0 6 Z"/></marker>
+    <marker id="dp-arrow-s1" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><path class="head s1" d="M0 0 L8 3 L0 6 Z"/></marker>
+    <marker id="dp-arrow-s2" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><path class="head s2" d="M0 0 L8 3 L0 6 Z"/></marker>
+    <marker id="dp-arrow-s3" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><path class="head s3" d="M0 0 L8 3 L0 6 Z"/></marker>
+    <marker id="dp-arrow-s4" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><path class="head s4" d="M0 0 L8 3 L0 6 Z"/></marker>
+    <marker id="dp-arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><path class="head accent" d="M0 0 L8 3 L0 6 Z"/></marker>
+  </defs>
+</svg>
+<div class="page">
+<header>
+  <h1>Renewal agent design</h1>
+  <p class="lede">Code computes every graded answer from an as-of view, and a model only words the facts.</p>
+</header>
+<section>
+  <h2>Answer path</h2>
+  <figure class="figure"><div class="scroll"><svg class="dg" data-diagram="architecture" width="944" height="476" viewBox="0 0 944 476" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="answer-t answer-d"><title id="answer-t">Answer path</title><desc id="answer-d">Lanes, top to bottom: Read, Answer, Live.</desc><rect class="bg" width="944" height="476"/><rect class="lane s0" x="4" y="4" width="936" height="124" rx="8"/><text class="tag s0" transform="rotate(-90 24 66.0)" x="24" y="70.0" text-anchor="middle">READ</text><rect class="lane s1" x="4" y="176" width="936" height="124" rx="8"/><text class="tag s1" transform="rotate(-90 24 238.0)" x="24" y="242.0" text-anchor="middle">ANSWER</text><rect class="lane s2" x="4" y="348" width="936" height="124" rx="8"/><text class="tag s2" transform="rotate(-90 24 410.0)" x="24" y="414.0" text-anchor="middle">LIVE</text><path class="edge s0" d="M212 66 H287" marker-end="url(#dp-arrow-s0)"/><text class="lbl" x="251" y="61" text-anchor="middle">files</text><path class="edge s0" d="M450 66 H525" marker-end="url(#dp-arrow-s0)"/><text class="lbl" x="489" y="61" text-anchor="middle">a room</text><path class="edge s0" d="M688 66 H763" marker-end="url(#dp-arrow-s0)"/><text class="lbl" x="727" y="61" text-anchor="middle">rows</text><path class="edge s0 accent" d="M846 104 L846 146 Q846 152 840 152 L138 152 Q132 152 132 158 L132 197" marker-end="url(#dp-arrow-accent)"/><rect class="mask" x="450" y="135" width="78" height="16"/><text class="lbl" x="489" y="147" text-anchor="middle">clean rows</text><path class="edge s1" d="M212 238 H287" marker-end="url(#dp-arrow-s1)"/><text class="lbl" x="251" y="233" text-anchor="middle">facts</text><path class="edge s1 accent" d="M450 238 H525" marker-end="url(#dp-arrow-accent)"/><text class="lbl" x="489" y="233" text-anchor="middle">answers</text><path class="edge s1" d="M688 238 H763" marker-end="url(#dp-arrow-s1)"/><text class="lbl" x="727" y="233" text-anchor="middle">file</text><path class="edge s2" d="M212 397.333 H293.667" marker-end="url(#dp-arrow-s2)"/><text class="lbl" x="254.333" y="392.333" text-anchor="middle">record</text><path class="edge s2" d="M450 410 H525" marker-end="url(#dp-arrow-s2)"/><text class="lbl" x="489" y="405" text-anchor="middle">no</text><path class="edge s2 dashed" d="M296.667 422.667 H215" marker-end="url(#dp-arrow-s2)"/><text class="lbl" x="254.333" y="417.667" text-anchor="middle">yes</text><path class="edge s2" d="M688 410 H763" marker-end="url(#dp-arrow-s2)"/><text class="lbl" x="727" y="405" text-anchor="middle">record</text><path class="edge s2 dashed" d="M846 372 L846 330 Q846 324 840 324 L138 324 Q132 324 132 318 L132 279" marker-end="url(#dp-arrow-s2)"/><rect class="mask" x="460.8" y="307" width="56.4" height="16"/><text class="lbl" x="489" y="319" text-anchor="middle">answers</text><rect class="box s0" x="52" y="28" width="160" height="76" rx="6"/><text class="name" x="132" y="60" text-anchor="middle">Data folder</text><text class="sub" x="132" y="78" text-anchor="middle">event logs</text><rect class="box s0" x="290" y="28" width="160" height="76" rx="6"/><text class="name" x="370" y="55" text-anchor="middle">Byte-offset index</text><text class="sub" x="370" y="73" text-anchor="middle">one room</text><text class="sub" x="370" y="87" text-anchor="middle">at a time</text><rect class="box s0" x="528" y="28" width="160" height="76" rx="6"/><text class="name" x="608" y="50" text-anchor="middle">As-of view</text><text class="sub" x="608" y="68" text-anchor="middle">recorded by then</text><text class="sub" x="608" y="82" text-anchor="middle">in force then</text><text class="sub" x="608" y="96" text-anchor="middle">asker has access</text><rect class="box s0" x="766" y="28" width="160" height="76" rx="6"/><text class="name" x="846" y="55" text-anchor="middle">Dedupe</text><text class="sub" x="846" y="73" text-anchor="middle">by organisation</text><text class="sub" x="846" y="87" text-anchor="middle">and ID</text><rect class="box s1" x="52" y="200" width="160" height="76" rx="6"/><text class="name" x="132" y="232" text-anchor="middle">Rules</text><text class="sub" x="132" y="250" text-anchor="middle">no model</text><rect class="box s1" x="290" y="200" width="160" height="76" rx="6"/><text class="name" x="370" y="232" text-anchor="middle">Answer groups</text><text class="sub" x="370" y="250" text-anchor="middle">computed in code</text><rect class="box s1 focal" x="528" y="200" width="160" height="76" rx="6"/><text class="name" x="608" y="232" text-anchor="middle">Answer file</text><text class="sub" x="608" y="250" text-anchor="middle">one line each</text><rect class="box s1" x="766" y="200" width="160" height="76" rx="6"/><text class="name" x="846" y="227" text-anchor="middle">Checker</text><text class="sub" x="846" y="245" text-anchor="middle">20 of 20</text><text class="sub" x="846" y="259" text-anchor="middle">both sizes</text><rect class="box s2" x="52" y="372" width="160" height="76" rx="6"/><text class="name" x="132" y="404" text-anchor="middle">Live event</text><text class="sub" x="132" y="422" text-anchor="middle">one new record</text><polygon class="box s2 decision" points="290,410.0 310,372 430,372 450,410.0 430,448 310,448"/><text class="name" x="370" y="415" text-anchor="middle">Seen before?</text><rect class="box s2" x="528" y="372" width="160" height="76" rx="6"/><text class="name" x="608" y="404" text-anchor="middle">Overlay folder</text><text class="sub" x="608" y="422" text-anchor="middle">input kept as is</text><rect class="box s2" x="766" y="372" width="160" height="76" rx="6"/><text class="name" x="846" y="404" text-anchor="middle">Recompute</text><text class="sub" x="846" y="422" text-anchor="middle">touched room</text></svg></div></figure>
+</section>
+<section>
+  <h2>Explanation path</h2>
+  <figure class="figure"><div class="scroll"><svg class="dg" data-diagram="sequence" width="713" height="474" viewBox="0 0 713 474" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="explain-t explain-d"><title id="explain-t">Explanation path</title><desc id="explain-d">8 numbered messages between Asker, Code, Model, Guard.</desc><rect class="bg" width="713" height="474"/><line class="life" x1="58" y1="44" x2="58" y2="466"/><line class="life" x1="257" y1="44" x2="257" y2="466"/><line class="life" x1="456" y1="44" x2="456" y2="466"/><line class="life" x1="655" y1="44" x2="655" y2="466"/><rect class="frame" x="34" y="310" width="645" height="144" rx="4"/><rect class="tagbox" x="34" y="310" width="40" height="18" rx="3"/><text class="tag" x="54" y="323" text-anchor="middle">ALT</text><text class="lbl" x="82" y="324">[every fact matches]</text><line class="divider" x1="40" y1="382" x2="673" y2="382"/><text class="lbl" x="46" y="398">[a fact fails]</text><path class="edge s0" d="M58 84 H254" marker-end="url(#dp-arrow-s0)"/><path class="edge s1" d="M257 100 H285 V116 H260" marker-end="url(#dp-arrow-s1)"/><path class="edge s1" d="M257 146 H285 V162 H260" marker-end="url(#dp-arrow-s1)"/><path class="edge s1 accent" d="M257 222 H453" marker-end="url(#dp-arrow-accent)"/><path class="edge s2 dashed" d="M456 254 H260" marker-end="url(#dp-arrow-s2)"/><path class="edge s1" d="M257 300 H652" marker-end="url(#dp-arrow-s1)"/><path class="edge s3 accent" d="M655 368 H61" marker-end="url(#dp-arrow-accent)"/><path class="edge s3" d="M655 440 H61" marker-end="url(#dp-arrow-s3)"/><rect class="mask" x="117.1" y="65" width="80.8" height="15"/><text class="msg" x="157.5" y="77" text-anchor="middle">1. Question</text><text class="msg" x="293" y="112">2. Compute the answer</text><text class="msg" x="293" y="126">no model</text><text class="msg" x="293" y="158">3. Write labelled</text><text class="msg" x="293" y="172">fact lines</text><rect class="mask" x="268.5" y="189" width="176" height="15"/><text class="msg" x="356.5" y="201" text-anchor="middle">4. Fact lines in one call</text><rect class="mask" x="295.7" y="203" width="121.6" height="15"/><text class="msg" x="356.5" y="215" text-anchor="middle">cached, daily cap</text><rect class="mask" x="295.7" y="235" width="121.6" height="15"/><text class="msg" x="356.5" y="247" text-anchor="middle">5. Reply in words</text><rect class="mask" x="357.8" y="267" width="196.4" height="15"/><text class="msg" x="456" y="279" text-anchor="middle">6. Check figures, record IDs</text><rect class="mask" x="378.2" y="281" width="155.6" height="15"/><text class="msg" x="456" y="293" text-anchor="middle">names, yes or no facts</text><rect class="mask" x="295.7" y="349" width="121.6" height="15"/><text class="msg" x="356.5" y="361" text-anchor="middle">7. Send the reply</text><rect class="mask" x="275.3" y="421" width="162.4" height="15"/><text class="msg" x="356.5" y="433" text-anchor="middle">8. Send the plain facts</text><rect class="box s0" x="8" y="4" width="100" height="40" rx="6"/><text class="name" x="58" y="29" text-anchor="middle">Asker</text><rect class="box s1" x="207" y="4" width="100" height="40" rx="6"/><text class="name" x="257" y="29" text-anchor="middle">Code</text><rect class="box s2" x="406" y="4" width="100" height="40" rx="6"/><text class="name" x="456" y="29" text-anchor="middle">Model</text><rect class="box s3" x="605" y="4" width="100" height="40" rx="6"/><text class="name" x="655" y="29" text-anchor="middle">Guard</text></svg></div></figure>
+</section>
+<section>
+  <h2>Hosting</h2>
+  <figure class="figure"><div class="scroll"><svg class="dg" data-diagram="architecture" width="930" height="664" viewBox="0 0 930 664" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="hosting-t hosting-d"><title id="hosting-t">Hosting</title><desc id="hosting-d">Lanes, top to bottom: Browser, View project, API project, Fallback.</desc><rect class="bg" width="930" height="664"/><rect class="lane s0" x="4" y="4" width="922" height="124" rx="8"/><text class="tag s0" transform="rotate(-90 24 66.0)" x="24" y="70.0" text-anchor="middle">BROWSER</text><rect class="lane s1" x="4" y="172" width="922" height="124" rx="8"/><text class="tag s1" transform="rotate(-90 24 234.0)" x="24" y="238.0" text-anchor="middle">VIEW PROJECT</text><rect class="lane s2" x="4" y="368" width="922" height="124" rx="8"/><text class="tag s2" transform="rotate(-90 24 430.0)" x="24" y="434.0" text-anchor="middle">API PROJECT</text><rect class="lane s3" x="4" y="536" width="922" height="124" rx="8"/><text class="tag s3" transform="rotate(-90 24 598.0)" x="24" y="602.0" text-anchor="middle">FALLBACK</text><path class="edge s0" d="M219 66 H280" marker-end="url(#dp-arrow-s0)"/><text class="lbl" x="251" y="61" text-anchor="middle">login</text><path class="edge s0" d="M366.5 104 L366.5 193" marker-end="url(#dp-arrow-s0)"/><rect class="mask" x="371.5" y="142" width="70.8" height="16"/><text class="lbl" x="374.5" y="154" text-anchor="start">signed in</text><path class="edge s1" d="M338.667 272 L338.667 314 Q338.667 320 332.667 320 L141.5 320 Q135.5 320 135.5 326 L135.5 389" marker-end="url(#dp-arrow-s1)"/><rect class="mask" x="212.483" y="303" width="49.2" height="16"/><text class="lbl" x="237.083" y="315" text-anchor="middle">no key</text><path class="edge s1 accent" d="M394.333 272 L394.333 338 Q394.333 344 388.333 344 L372.5 344 Q366.5 344 366.5 350 L366.5 389" marker-end="url(#dp-arrow-accent)"/><rect class="mask" x="371.5" y="336" width="63.6" height="16"/><text class="lbl" x="374.5" y="348" text-anchor="start">with key</text><path class="edge s2" d="M450 430 H511" marker-end="url(#dp-arrow-s2)"/><text class="lbl" x="482" y="425" text-anchor="middle">chat</text><path class="edge s2" d="M681 430 H742" marker-end="url(#dp-arrow-s2)"/><text class="lbl" x="713" y="425" text-anchor="middle">yes</text><path class="edge s2 dashed" d="M597.5 468 L597.5 557" marker-end="url(#dp-arrow-s2)"/><rect class="mask" x="602.5" y="506" width="20.4" height="16"/><text class="lbl" x="605.5" y="518" text-anchor="start">no</text><rect class="box s0" x="52" y="28" width="167" height="76" rx="6"/><text class="name" x="135.5" y="60" text-anchor="middle">One person</text><text class="sub" x="135.5" y="78" text-anchor="middle">password sign-in</text><polygon class="box s0 decision" points="283,66.0 303,28 430,28 450,66.0 430,104 303,104"/><text class="name" x="366.5" y="60" text-anchor="middle">Password gate</text><text class="sub" x="366.5" y="78" text-anchor="middle">12 hour session</text><rect class="box s1 focal" x="283" y="196" width="167" height="76" rx="6"/><text class="name" x="366.5" y="223" text-anchor="middle">Server calls</text><text class="sub" x="366.5" y="241" text-anchor="middle">holds the key</text><text class="sub" x="366.5" y="255" text-anchor="middle">calls the API</text><rect class="box s2" x="52" y="392" width="167" height="76" rx="6"/><text class="name" x="135.5" y="419" text-anchor="middle">Open routes</text><text class="sub" x="135.5" y="437" text-anchor="middle">health, questions</text><text class="sub" x="135.5" y="451" text-anchor="middle">tasks, answer</text><rect class="box s2" x="283" y="392" width="167" height="76" rx="6"/><text class="name" x="366.5" y="419" text-anchor="middle">Keyed routes</text><text class="sub" x="366.5" y="437" text-anchor="middle">chat, record</text><text class="sub" x="366.5" y="451" text-anchor="middle">timeline</text><polygon class="box s2 decision" points="514,430.0 534,392 661,392 681,430.0 661,468 534,468"/><text class="name" x="597.5" y="424" text-anchor="middle">Under cap?</text><text class="sub" x="597.5" y="442" text-anchor="middle">USD 0.50 a day</text><rect class="box s2" x="745" y="392" width="167" height="76" rx="6"/><text class="name" x="828.5" y="419" text-anchor="middle">Model call</text><text class="sub" x="828.5" y="437" text-anchor="middle">Gemini 3.1</text><text class="sub" x="828.5" y="451" text-anchor="middle">Flash-Lite</text><rect class="box s3" x="52" y="560" width="167" height="76" rx="6"/><text class="name" x="135.5" y="587" text-anchor="middle">Live events</text><text class="sub" x="135.5" y="605" text-anchor="middle">always refused</text><text class="sub" x="135.5" y="619" text-anchor="middle">when hosted</text><rect class="box s3" x="514" y="560" width="167" height="76" rx="6"/><text class="name" x="597.5" y="592" text-anchor="middle">Plain facts</text><text class="sub" x="597.5" y="610" text-anchor="middle">no model call</text></svg></div></figure>
+</section>
+
+<section>
+  <h2>What changes from development</h2>
+  <div class="table-wrap"><table><thead><tr><th scope="col">Change</th><th scope="col">Development</th><th scope="col">Now</th></tr></thead><tbody><tr><td>Graded answers</td><td>A model could write them</td><td>Code computes every answer, no model</td></tr><tr><td>Reading data</td><td>Scan every table per question</td><td>Read one organisation and room at a time</td></tr><tr><td>Live update</td><td>Edit the input files</td><td>Add to an overlay, recompute one room</td></tr><tr><td>Repeat events</td><td>Could apply twice</td><td>Same organisation and ID counts once</td></tr><tr><td>Model role</td><td>Could state facts itself</td><td>Only words computed facts</td></tr><tr><td>Model output</td><td>Shown as written</td><td>Guard checks it, else plain facts</td></tr><tr><td>Drafts</td><td>Could be sent</td><td>Templates and simulations, never sent</td></tr><tr><td>Hosting</td><td>One open service</td><td>Password view calls the API with the key</td></tr></tbody></table></div>
+</section>
+<!--results-->
+<section>
+  <h2>Results</h2>
+  <div class="table-wrap"><table><thead><tr><th scope="col">People</th><th scope="col">Approach</th><th scope="col">Seconds</th><th scope="col">Peak MiB</th><th scope="col">After one update</th><th scope="col">Checker</th></tr></thead><tbody><tr><td>1,000</td><td>Baseline</td><td>0.07</td><td>15.8</td><td>0.07 s, full re-run</td><td>20/20</td></tr><tr><td>1,000</td><td>Entry</td><td>0.05</td><td>13.1</td><td>0.04 s cold, 0.0013 s warm</td><td>20/20</td></tr><tr><td>10,000</td><td>Baseline</td><td>4.22</td><td>45.1</td><td>4.30 s, full re-run</td><td>20/20</td></tr><tr><td>10,000</td><td>Entry</td><td>0.27</td><td>16.4</td><td>0.11 s cold, 0.0010 s warm</td><td>20/20</td></tr></tbody></table></div>
+</section>
+<!--/results-->
+</div>
+</body>
+</html>
