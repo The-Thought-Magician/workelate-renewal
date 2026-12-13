@@ -336,7 +336,6 @@ def approval_detail(ctx: tools.Ctx) -> Optional[Dict[str, Any]]:
             'quote_revision': quote.get('revision') if quote else None, 'vp': signed['vp'], 'finance': signed['finance']}
 
 
-LANES = ('supplier', 'approvals', 'followup', 'reminders')
 TIMELINE_ROWS = 300
 
 
@@ -396,7 +395,7 @@ def timeline_of(state: State, ctx: tools.Ctx, questions: List[Dict[str, Any]]) -
             why = 'not in force'
         records.append({'id': row['id'], 'table': table, 'lane': lane_of(table, row, internal, officers), 'at': format_time(at_s),
                         'kind': kind_of(table, row), 'summary': summary_of(ctx, table, row), 'visible': why is None, 'why': why})
-    mine = sorted((q for q in questions if q['org'] == ctx.org and q['task'] == ctx.task_id), key=lambda q: (parse_time(q['at']), q['id']))
+    mine = sorted((q for q in questions if q['org'] == ctx.org and q['task'] == ctx.task_id), key=lambda q: parse_time(q['at']))
     stops = []
     contexts = {}
     for q in mine:
@@ -418,22 +417,21 @@ def timeline_of(state: State, ctx: tools.Ctx, questions: List[Dict[str, Any]]) -
 
 
 def task_outcome(state: State, questions: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Lot, desk, city and the outcome of one task: the last question gives the outcome, the latest question with access the agreement."""
+    """Lot, desk, city and the outcome of one task, both read at the latest question whose asker can see the task."""
     out: Dict[str, Any] = {'lot': None, 'desk': None, 'city': None, 'outcome': {'reserved': False, 'state': None, 'action': None}}
-    for position, q in enumerate(reversed(questions)):
+    for q in reversed(questions):
         ctx = ctx_of(state, q)
         if not ctx.allowed:
             continue
         groups = ctx.groups()
         terms, follow, action = groups['agreement'], groups['followup'], groups['next']
-        if position == 0:
-            out['outcome'] = {'reserved': bool(follow and follow['receipt']), 'state': follow and follow['state'], 'action': action and action['action']}
+        out['outcome'] = {'reserved': bool(follow and follow['receipt']), 'state': follow and follow['state'], 'action': action and action['action']}
         if terms:
             out['lot'], out['desk'] = terms['lot'], terms['desk']
             source = state.index.row('documents', ctx.org, terms['source'])
             head = str((source or {}).get('title', '')).split(' / ')
             out['city'] = head[0].strip() if len(head) > 1 else None
-            break
+        break
     return out
 
 
