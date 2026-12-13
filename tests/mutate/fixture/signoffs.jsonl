@@ -1,0 +1,5 @@
+{"id":"xf011a122b233","org":"TW","room":"room0a1b2c3d4e5f","at":"2026-12-14T11:40+05:30","quote":"x8b9c0d1e2f3a","by":"x2b3c4d5e6f7a","decision":"exception"}
+{"id":"xf122b233c344","org":"TW","room":"room0a1b2c3d4e5f","at":"2026-12-14T10:31+00:00","quote":"x9c0d1e2f3a4b","by":"x3c4d5e6f7a8b","decision":"cleared"}
+{"id":"xf233c344d455","org":"TW","room":"room0a1b2c3d4e5f","at":"2026-12-14T09:31-04:00","quote":"x9c0d1e2f3a4b","by":"x2b3c4d5e6f7a","decision":"hold"}
+{"id":"xf344d455e566","org":"TW","room":"room0a1b2c3d4e5f","at":"2026-12-14T20:00+09:00","quote":"x8b9c0d1e2f3a","by":"x3c4d5e6f7a8b","decision":"approved"}
+{"id":"xf455e566f677","org":"ZZ","room":"roomf0e1d2c3b4a5","at":"2026-12-14T10:31+00:00","quote":"xee55ff66aa77","by":"xbb22cc33dd44","decision":"approved"}

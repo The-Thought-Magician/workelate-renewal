@@ -1,0 +1,5 @@
+{"id":"xb011c122d233","org":"TW","room":"room0a1b2c3d4e5f","at":"2026-12-08T05:10+00:00","vp":"x2b3c4d5e6f7a","finance":"x3c4d5e6f7a8b","max_bps":1500,"year_one_limit":12000000,"note":"Old delegation."}
+{"id":"xb122d233e344","org":"TW","room":"room0a1b2c3d4e5f","at":"2026-12-09T22:50+00:00","vp":"x2b3c4d5e6f7a","finance":"x3c4d5e6f7a8b","max_bps":800,"year_one_limit":3620211,"note":"Route any increase above either limit to the VP."}
+{"id":"xb233e344f455","org":"ZZ","room":"roomf0e1d2c3b4a5","at":"2026-12-09T22:50+00:00","vp":"xbb22cc33dd44","finance":"xbb22cc33dd44","max_bps":100,"year_one_limit":1,"note":"Other."}
+{"id":"xb344f455a566","org":"TW","room":"room0a1b2c3d4e5f","at":"2026-12-14T12:50+00:00","vp":"x2b3c4d5e6f7a","finance":"x3c4d5e6f7a8b","max_bps":1900,"year_one_limit":16000000,"note":"Next window."}
+{"id":"xb455a566b677","org":"TW","room":"room0a1b2c3d4e5f","at":"2026-12-10T00:00-04:00","vp":"x2b3c4d5e6f7a","finance":"x3c4d5e6f7a8b","max_bps":900,"year_one_limit":5000000,"note":"Mid."}
