@@ -119,6 +119,12 @@ It answered all 121 questions, but only 12 of 605 groups are exactly right, whic
 My first try sent everything as one request, hit the 65,536 output-token limit after 100 questions and cost USD 0.0817, so the two runs cost USD 0.1826 together.
 The answers are in `out/gemini-pilot.jsonl`.
 
+`python3 run.py FOLDER --agent` sends every question through a model that has one tool, `answer`, and then writes a short reply that the guard checks.
+The graded lines come only from the tool, so the model can never change a score.
+I tested it on the whole pilot with a stand-in model before using Gemini.
+It made 242 calls in 62 seconds, called the tool for all 121 questions, and the checker gave 20/20 with output byte-identical to plain `run.py`.
+The guard blocked 13 of the 121 replies and showed the plain facts instead.
+
 Which records did you have to read again after a change?
 On a cold re-run, every file is hashed per partition from its raw bytes.
 Only the partition whose bytes changed is parsed and answered again.

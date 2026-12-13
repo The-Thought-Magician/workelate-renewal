@@ -21,7 +21,7 @@ from test_live_claude import run_claude_for_test  # noqa: E402
 
 PILOT = str(ROOT / 'challenge' / 'data' / '1000' / 'renewal')
 SCRATCH = ROOT / 'scratch'
-PARALLEL = 4
+PARALLEL = int(os.environ.get("RENEWAL_PARALLEL", "4"))
 CALL = re.compile(r'^CALL answer (\S+)$')
 TURN_ONE = ('\n\nYou have one tool, answer, which takes the question ID.\n'
             'To use it, reply with exactly this one line and nothing else: CALL answer <question id>\n'
