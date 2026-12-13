@@ -48,6 +48,7 @@ It reads the folder through a byte-offset index, one partition at a time.
 `scripts/demo.py` shows one answer or one task replay as readable text. Nothing is sent or booked.
 `renewal/server.py` is the local JSON server.
 `scripts/bench.py` fills the timing table on this machine.
+GitHub runs the tests, both outputs and the checker on every push.
 
 ## Hosted API
 
